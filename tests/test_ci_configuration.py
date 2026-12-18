@@ -14,6 +14,11 @@ def test_one_workflow_uses_shared_verification_profiles_without_direct_pytest() 
     assert 'python-version: "3.14"' in workflow
     assert "windows-latest" in workflow and "ubuntu-latest" in workflow
     assert "docker build" in workflow and "socket.create_connection" in workflow
+    assert "push:\n    branches:\n      - main\n" in workflow
+    assert 'tags:\n      - "v*"' in workflow
+    assert "\n  pull_request:\n" in workflow
+    dockerfile = (REPOSITORY_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert dockerfile.startswith("FROM python:3.14-slim\n")
 
 
 def test_release_guide_uses_the_same_quality_entry_point() -> None:

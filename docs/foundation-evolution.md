@@ -137,8 +137,8 @@ text.
 Why this is better: handlers receive the data type the command actually declared, and binary
 measurement/file transfers are possible without corruption.
 
-Two known legacy paths still uppercase string parameters and split quoted semicolons. They remain as
-explicit expected-failure tests until all CSV command dispatch has moved onto the structured parser.
+CSV compatibility now uses that parser for program-message boundaries. Parameter case is preserved,
+and a semicolon inside a quoted parameter stays data instead of starting another command.
 
 ### 3. A typed command registry
 
@@ -217,8 +217,9 @@ summary appears in bit 6. With both bits present, `*STB?` returns 96. Reading `*
 event and clears it.
 
 Why this is better: older but very reliable event-based handshaking now has real semantics rather
-than timing-dependent canned responses. Transport-level asynchronous SRQ delivery is still planned;
-the internal request state already exists for that transport work.
+than timing-dependent canned responses. VXI-11 and HiSLIP deliver that request state as asynchronous
+SRQ: VXI-11 calls the client's interrupt channel, and HiSLIP sends `AsyncServiceRequest` on the
+async channel.
 
 ### 7. Triggered acquisition state machines
 
@@ -327,8 +328,9 @@ The largest unfinished areas are:
 2. Broader verified command snapshots driven by concrete automation workflows; the current manifest
    is intentionally finite and does not claim universal command coverage.
 3. Additional HiSLIP 2.0 security features beyond the completed HiSLIP 1.0/discovery foundation.
-4. Repository modularization, an offline lifecycle-safe dashboard, and the remaining CSV quoted-data
-   parser corrections tracked by cleanup epic `scpi-38a`.
+
+Repository modularization, the offline lifecycle-safe dashboard, CSV quoted-data parsing, CI
+consolidation, and transport-level SRQ are already part of the current baseline.
 
 Real calibration mathematics and physical-instrument internal state-file formats remain deliberately
 out of scope; correction status remains static.
@@ -427,10 +429,11 @@ developer or build agent to have a costly instrument attached.
 
 ## Current verification snapshot
 
-As of 2026-08-27:
+As of 2026-12-18:
 
-- The complete automated suite has 380 passing tests and no expected failures; CSV compatibility
-  now preserves parameter case and quote-safe program-message boundaries.
+- The complete automated suite has 502 passing tests and no expected failures. Two cases skip when
+  a native VISA library is absent. CSV compatibility preserves parameter case and quote-safe
+  program-message boundaries.
 - The vna-2-port and vna-4-port manifests each report 393/393 documented commands in the current snapshot.
 - The maintainable foundation and IEEE/SCPI core milestones are complete.
 - The versioned VNA capability milestone is complete.

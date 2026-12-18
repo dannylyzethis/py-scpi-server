@@ -34,7 +34,7 @@ class DMMDriver:
             TransportDescriptor(
                 "raw-socket", "TCPIP::{host}::{port}::SOCKET", SupportLevel.IMPLEMENTED
             ),
-            TransportDescriptor("vxi-11", "TCPIP::{host}::INSTR", SupportLevel.IMPLEMENTED),
+            TransportDescriptor("vxi-11", "TCPIP::{host}::inst0::INSTR", SupportLevel.IMPLEMENTED),
             TransportDescriptor(
                 "hislip",
                 "TCPIP::{host}::hislip0,{port}::INSTR",

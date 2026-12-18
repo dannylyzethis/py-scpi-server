@@ -37,6 +37,22 @@ VXI_OPERATION_NOT_SUPPORTED = 8
 VXI_DEVICE_LOCKED = 11
 VXI_NO_LOCK_HELD = 12
 VXI_IO_TIMEOUT = 15
+STANDARD_PORTMAPPER_PORT = 111
+
+
+def format_vxi11_visa_resource(host: str, port: int = STANDARD_PORTMAPPER_PORT) -> str:
+    """Format a VXI-11 VISA resource for a configured portmapper port.
+
+    Port 111 stays ``TCPIP::<host>::inst0::INSTR``. Any other port is included as
+    ``TCPIP::<host>,<port>::inst0::INSTR`` so the printed resource names that
+    endpoint instead of looking like the standard portmapper resource.
+    """
+    if isinstance(port, bool) or not isinstance(port, int):
+        raise ValueError("VXI-11 port must be an integer")
+    if port == STANDARD_PORTMAPPER_PORT:
+        return f"TCPIP::{host}::inst0::INSTR"
+    return f"TCPIP::{host},{port}::inst0::INSTR"
+
 
 FLAG_WAITLOCK = 1
 FLAG_END = 8

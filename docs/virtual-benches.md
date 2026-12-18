@@ -214,10 +214,15 @@ checked-in bench file to run locally, on a remote development host, or in CI wit
 and option selections.
 
 Raw sockets, VXI-11, and HiSLIP are startable transports. For VXI-11, the resource port in a bench
-definition is the local ONC RPC portmapper port—normally 111—and the rendered VISA resource is
-`TCPIP::<host>::INSTR`. Multiple VXI-11 instruments normally use distinct host addresses, as real
-network instruments do. For HiSLIP, the resource port is the listener port and the rendered resource
-is `TCPIP::<host>::hislip0,<port>::INSTR`.
+definition is the local ONC RPC portmapper port. Port 111 renders the standard
+`TCPIP::<host>::inst0::INSTR` resource. Any other portmapper port is included as
+`TCPIP::<host>,<port>::inst0::INSTR`, which records that configured endpoint. PyVISA-Py uses the
+same comma spelling for a direct core-RPC
+port. When the printed number is only a nonstandard portmapper, discover the core program through
+that portmapper, or open the running server's core port (`VXI11Server.port`) with the same spelling.
+Multiple VXI-11 instruments normally use distinct host addresses, as real network instruments do.
+For HiSLIP, the resource port is the listener port and the rendered resource is
+`TCPIP::<host>::hislip0,<port>::INSTR`.
 
 ## DUT scenario control
 

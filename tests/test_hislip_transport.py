@@ -1,5 +1,6 @@
 import socket
 import struct
+import threading
 import time
 
 import pytest
@@ -28,10 +29,13 @@ from scpi_emulator.hislip_transport import (
     HEADER,
     INITIALIZE,
     INITIALIZE_RESPONSE,
+    KEEPALIVE_IDLE_SECONDS,
     PROTOCOL_VERSION,
+    SESSION_POLL_TIMEOUT,
     TRIGGER,
     HiSLIPMessage,
     HiSLIPServer,
+    _Session,
     receive_message,
     send_message,
 )
@@ -246,3 +250,85 @@ def test_native_pyvisa_hislip_query_status_and_opc_service_request() -> None:
             resource.close()
         manager.close()
         server.stop()
+
+
+def test_hislip_sockets_enable_keepalive_and_idle_polling(running_hislip) -> None:
+    sync, asynchronous = open_channels(running_hislip)
+    try:
+        session = running_hislip._session
+        for connection in (session.sync, session.async_socket):
+            assert connection.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) == 1
+            assert connection.gettimeout() == SESSION_POLL_TIMEOUT
+            idle = getattr(socket, "TCP_KEEPIDLE", None)
+            if idle is not None:
+                assert connection.getsockopt(socket.IPPROTO_TCP, idle) == KEEPALIVE_IDLE_SECONDS
+    finally:
+        asynchronous.close()
+        sync.close()
+
+
+class _BlockingSocket:
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def sendall(self, _data: bytes) -> None:
+        self.started.set()
+        assert self.release.wait(2)
+
+
+def test_srq_send_does_not_hold_the_server_lock() -> None:
+    instrument = SCPIInstrument("SRQ", "srq")
+    instrument.status.set_service_request_enable(4)
+    instrument.error_queue.push(-113, "held")
+    server = HiSLIPServer(instrument, port=0)
+    blocker = _BlockingSocket()
+    session = _Session(1, socket.socket(), async_socket=blocker)
+    session.ready.set()
+    server._session = session
+    server._srq_pending_since = time.monotonic() - 1
+    server.running = True
+    thread = threading.Thread(target=server._monitor_srq, daemon=True)
+    thread.start()
+    try:
+        assert blocker.started.wait(1)
+        assert server._lock.acquire(timeout=0.2)
+        server._lock.release()
+    finally:
+        server.running = False
+        blocker.release.set()
+        thread.join(1)
+        session.sync.close()
+    assert not thread.is_alive()
+
+
+def test_async_device_clear_waits_for_the_sync_command(running_hislip) -> None:
+    sync, asynchronous = open_channels(running_hislip)
+    entered = threading.Event()
+    release = threading.Event()
+    original = running_hislip.instrument.queue_command_response
+
+    def blocked(command, **kwargs):
+        entered.set()
+        assert release.wait(2)
+        return original(command, **kwargs)
+
+    running_hislip.instrument.queue_command_response = blocked
+    worker = threading.Thread(target=lambda: exchange(sync, b"*IDN?\n"))
+    worker.start()
+    try:
+        assert entered.wait(2)
+        send_message(asynchronous, HiSLIPMessage(ASYNC_DEVICE_CLEAR))
+        asynchronous.settimeout(0.15)
+        with pytest.raises(socket.timeout):
+            receive_message(asynchronous)
+        release.set()
+        asynchronous.settimeout(2)
+        assert receive_message(asynchronous).message_type == ASYNC_DEVICE_CLEAR_ACKNOWLEDGE
+        worker.join(2)
+        assert not worker.is_alive()
+    finally:
+        release.set()
+        worker.join(1)
+        asynchronous.close()
+        sync.close()
