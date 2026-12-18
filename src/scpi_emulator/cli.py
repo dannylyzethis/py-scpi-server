@@ -71,7 +71,11 @@ def build_parser():
     parser.add_argument(
         "--port", "-p", type=int, default=5025, help="Starting port for instruments (default: 5025)"
     )
-    parser.add_argument("--host", default="localhost", help="Server host (default: localhost)")
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="Server host (default: localhost; also overrides a bench file's bind host)",
+    )
     parser.add_argument("--create-example", action="store_true", help="Create example CSV file")
     parser.add_argument("--interactive", "-i", action="store_true", help="Start interactive mode")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose logging")
@@ -109,6 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _install_signal_handlers(manager)
     runtime = manager
     resources = {}
+    bind_host = args.host if args.host is not None else "localhost"
 
     if args.load:
         try:
@@ -123,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             commands_added,
         )
         resources = {
-            instrument_id: f"TCPIP::{args.host}::{item['port']}::SOCKET"
+            instrument_id: f"TCPIP::{bind_host}::{item['port']}::SOCKET"
             for instrument_id, item in loaded_instruments.items()
         }
     elif args.bench:
@@ -141,7 +146,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             composed = BenchComposer(catalog).compose(definition)
             runtime = BenchRuntime(composed)
             manager.use_bench_runtime(runtime, args.bench)
-            resources = composed.resources()
+            resources = (
+                composed.resources(host=args.host)
+                if args.host is not None
+                else composed.resources()
+            )
         except (BenchError, CatalogError, ConfigurationError) as error:
             print(f"Error: could not load bench {args.bench!r}: {error}", file=sys.stderr)
             return 1
@@ -149,7 +158,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if (args.load or args.bench) and args.start:
         try:
             if args.load:
-                started = runtime.start_all_servers(args.host)
+                started = runtime.start_all_servers(bind_host)
+            elif args.host is not None:
+                runtime.start(bind_host=args.host)
+                started = True
             else:
                 runtime.start()
                 started = True

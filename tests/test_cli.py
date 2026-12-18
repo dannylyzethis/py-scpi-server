@@ -7,6 +7,7 @@ import pytest
 from scpi_emulator import __version__, cli
 from scpi_emulator.bench import BenchError, BenchRuntime
 from scpi_emulator.cli import build_parser, main
+from scpi_emulator.instrument import SCPIInstrument
 from scpi_emulator.runtime import SCPIEmulatorManager
 
 
@@ -186,6 +187,38 @@ def test_bench_starts_unchanged_and_prints_precise_resource_and_dashboard(
     assert "meter1: TCPIP::127.0.0.1::6301::SOCKET" in output
     assert "relay1: TCPIP::127.0.0.1::6302::SOCKET" in output
     assert "Web dashboard: http://127.0.0.1:8081" in output
+
+
+def test_bench_start_keeps_an_explicit_host_override(tmp_path, monkeypatch, capsys) -> None:
+    bench = tmp_path / "bench.json"
+    _interactive_bench(bench, 6410)
+    seen = {}
+
+    def _start(self, bind_host=None):
+        seen["bind_host"] = bind_host
+
+    monkeypatch.setattr(BenchRuntime, "start", _start)
+    monkeypatch.setattr(cli.time, "sleep", _interrupt_on_sleep)
+
+    assert main(["--bench", str(bench), "--start", "--host", "0.0.0.0"]) == 0
+
+    assert seen["bind_host"] == "0.0.0.0"
+    assert "meter1: TCPIP::0.0.0.0::6410::SOCKET" in capsys.readouterr().out
+
+
+def test_start_all_reuses_the_host_from_the_previous_launch() -> None:
+    manager = SCPIEmulatorManager()
+    manager.instruments = {
+        "host_test": {"instrument": SCPIInstrument("Host", "host_test"), "port": 0}
+    }
+    assert manager.start_all_servers("127.0.0.1")
+    try:
+        assert manager.servers["host_test"].host == "127.0.0.1"
+        manager.stop_all_servers()
+        assert manager.start_all_servers()
+        assert manager.servers["host_test"].host == "127.0.0.1"
+    finally:
+        manager.stop_all_servers()
 
 
 def test_bad_bench_fails_cleanly_and_names_file(tmp_path, capsys) -> None:

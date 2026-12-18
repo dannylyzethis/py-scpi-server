@@ -1,5 +1,6 @@
 import socket
 import struct
+import time
 
 import pytest
 
@@ -157,6 +158,26 @@ def test_clear_trigger_srq_and_oversized_message(running_hislip):
         assert (response.message_type, response.control_code) == (ERROR, ERROR_MESSAGE_TOO_LARGE)
     finally:
         oversized.close()
+
+
+def test_dashboard_control_serializes_with_the_hislip_session(running_hislip) -> None:
+    assert running_hislip.execute_control_command("SYST:VERS?") == "1999.0"
+    sync, asynchronous = open_channels(running_hislip)
+    try:
+        with pytest.raises(RuntimeError, match="active client session"):
+            running_hislip.execute_control_command("*IDN?")
+    finally:
+        asynchronous.close()
+        sync.close()
+
+    deadline = time.monotonic() + 1
+    while time.monotonic() < deadline:
+        try:
+            if running_hislip.execute_control_command("SYST:VERS?") == "1999.0":
+                return
+        except RuntimeError:
+            time.sleep(0.01)
+    raise AssertionError("HiSLIP session lock was not released")
 
 
 def test_real_pyvisa_hislip_query_clear_trigger_and_serial_poll(running_hislip) -> None:

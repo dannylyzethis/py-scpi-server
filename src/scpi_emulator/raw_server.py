@@ -5,6 +5,7 @@ import socket
 import threading
 import time
 
+from .scpi.parser import normalize_program_message
 from .socket_transport import MessageTooLarge, SocketMessageFramer, SocketTransportConfig
 
 logger = logging.getLogger(__name__)
@@ -150,7 +151,7 @@ class SCPIServer:
                         break
                     last_activity = time.monotonic()
                     for message in framer.feed(data):
-                        if message.strip():
+                        if normalize_program_message(message):
                             self._execute_message(client_socket, message)
                 except socket.timeout:
                     now = time.monotonic()
@@ -160,9 +161,9 @@ class SCPIServer:
                         and now - last_activity >= config.idle_frame_timeout
                     ):
                         message = framer.flush_unterminated()
-                        if message and message.strip():
+                        if message is not None and normalize_program_message(message):
                             self._execute_message(client_socket, message)
-                        last_activity = now
+                            last_activity = now
                     if (
                         config.client_idle_timeout is not None
                         and now - last_activity >= config.client_idle_timeout

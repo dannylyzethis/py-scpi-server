@@ -18,10 +18,15 @@ legal chunks.
 
 ## Instrument semantics
 
-One VXI-11 link owns an instrument at a time, preventing concurrent mutation by multiple clients.
+A device lock gives one link exclusive use of the instrument. While that lock is held, creating
+another link or performing I/O on a different link returns device-locked. `device_lock` on the link
+that already holds the lock succeeds, and `FLAG_WAITLOCK` waits up to the requested lock timeout.
+Closing the core connection that created a link always releases that link and its lock, including
+after the connection has been idle. Idle RPC sockets are not closed by a short receive timeout.
 VXI-11 writes are accumulated until the protocol END flag and then dispatched as one byte-preserving
 SCPI message. Reads are chunked to the requested size and report request-count, termination-character,
-and message-end reasons correctly.
+and message-end reasons correctly. An SRQ callback is accepted only for the IP address of the client
+that created the interrupt channel, and not for this server's own listener ports.
 
 Bus operations map directly onto shared behavior:
 

@@ -26,6 +26,7 @@ class SCPIEmulatorManager:
         self._bench_runtime = None
         self._active_source = None
         self._interactive_catalog = None
+        self._bind_host = "localhost"
 
     @staticmethod
     def _instrument_id(name):
@@ -150,8 +151,12 @@ class SCPIEmulatorManager:
             )
         return tuple(rows)
 
-    def start_all_servers(self, host="localhost"):
-        """Start TCP servers for all instruments"""
+    def start_all_servers(self, host=None):
+        """Start TCP servers for all instruments on the requested or previous host."""
+        if host is None:
+            host = self._bind_host
+        else:
+            self._bind_host = host
         success_count = 0
 
         for inst_id, inst_data in self.instruments.items():

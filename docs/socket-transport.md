@@ -38,7 +38,9 @@ definite binary block are data and do not end the message. Multiple complete mes
 single packet are dispatched in order.
 
 The default 0.3-second framing timeout retains compatibility with older clients that omit a write
-terminator. Set `idle_frame_timeout=None` to require explicit termination. `client_idle_timeout`
+terminator. It flushes only a complete unterminated message. A buffer that still needs bytes to
+finish a quoted string or an IEEE block stays intact, so a pause in a binary transfer does not split
+or truncate that frame. Set `idle_frame_timeout=None` to require explicit termination. `client_idle_timeout`
 controls how long an otherwise idle session may retain the instrument; its default `None` leaves the
 session open until disconnect.
 

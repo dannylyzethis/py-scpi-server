@@ -117,6 +117,41 @@ def test_remote_websocket_requires_the_same_token() -> None:
     authorized.disconnect()
 
 
+def test_dashboard_send_command_works_for_hislip_and_vxi11() -> None:
+    from scpi_emulator.hislip_transport import HiSLIPServer
+    from scpi_emulator.vxi11_transport import VXI11Server
+
+    hislip_instrument = SCPIInstrument("Dash HiSLIP", "dash_hislip")
+    vxi_instrument = SCPIInstrument("Dash VXI", "dash_vxi")
+    hislip = HiSLIPServer(hislip_instrument, port=0)
+    vxi = VXI11Server(vxi_instrument, portmapper_port=0)
+    assert hislip.start() and vxi.start()
+    try:
+        manager = SimpleNamespace(
+            instruments={
+                "dash_hislip": {"instrument": hislip_instrument, "port": hislip.port},
+                "dash_vxi": {"instrument": vxi_instrument, "port": vxi.port},
+            },
+            servers={"dash_hislip": hislip, "dash_vxi": vxi},
+            web_dashboard=None,
+            start_all_servers=lambda: True,
+            stop_all_servers=lambda: None,
+        )
+        dashboard = WebDashboard(manager)
+        client = dashboard.app.test_client()
+        for instrument_id in ("dash_hislip", "dash_vxi"):
+            response = client.post(
+                f"/api/send_command/{instrument_id}",
+                headers=mutation_headers(dashboard),
+                json={"command": "SYST:VERS?"},
+            )
+            assert response.status_code == 200, response.get_json()
+            assert response.get_json()["response"] == "1999.0"
+    finally:
+        hislip.stop()
+        vxi.stop()
+
+
 def test_dashboard_command_respects_active_instrument_session() -> None:
     dashboard, server = make_dashboard(busy=True)
     response = dashboard.app.test_client().post(

@@ -99,6 +99,13 @@ def test_string_escaping_and_utf8(source: str, expected: str) -> None:
     assert parameter.value == expected
 
 
+def test_definite_block_keeps_trailing_whitespace_bytes() -> None:
+    payload = b"\n\r \t"
+    block = b"#1" + str(len(payload)).encode("ascii") + payload
+    command = parse_program_message(b"MMEM:DATA " + block + b"\n").commands[0]
+    assert command.parameters[0].value == BinaryBlock(payload)
+
+
 def test_definite_binary_block_can_contain_delimiters_and_non_utf8_data() -> None:
     payload = b"a;,\xffb"
     block = b"#1" + str(len(payload)).encode("ascii") + payload

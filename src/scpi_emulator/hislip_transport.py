@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass, field
 from itertools import count
 
+from .scpi.parser import normalize_program_message
+
 HEADER = struct.Struct("!2sBBIQ")
 PROLOGUE = b"HS"
 PROTOCOL_VERSION = 0x0100
@@ -170,6 +172,8 @@ class HiSLIPServer:
         self._srq_thread: threading.Thread | None = None
         self._srq_asserted = False
         self._srq_pending_since: float | None = None
+        self._control_lock = threading.Lock()
+        self._control_held = False
 
     def start(self) -> bool:
         try:
@@ -306,6 +310,9 @@ class HiSLIPServer:
                 identifier = next(self._session_ids) & 0xFFFF
             session = _Session(identifier, connection, max_message_size=self.max_message_size)
             self._session = session
+            if not self._control_held:
+                self._control_lock.acquire()
+                self._control_held = True
         self.instrument.visa_device_clear()
         self._srq_asserted = False
         self._srq_pending_since = None
@@ -390,10 +397,7 @@ class HiSLIPServer:
                 return
             command = bytes(session.input_buffer)
             session.input_buffer.clear()
-        for termination in (b"\r\n", b"\n", b"\r"):
-            if command.endswith(termination):
-                command = command[: -len(termination)]
-                break
+        command = normalize_program_message(command)
         self.instrument.queue_command_response(command, termination=b"\n")
         response = self.instrument.read_output()
         if response:
@@ -514,6 +518,9 @@ class HiSLIPServer:
             session.closed = True
             if self._session is session:
                 self._session = None
+            if self._control_held:
+                self._control_held = False
+                self._control_lock.release()
         for connection in (session.sync, session.async_socket):
             if connection is None:
                 continue
@@ -533,6 +540,19 @@ class HiSLIPServer:
             send_message(connection, message)
         except OSError:
             pass
+
+    def execute_control_command(self, command):
+        """Run one dashboard command when no HiSLIP session owns the instrument."""
+        return self.execute_control_action(lambda instrument: instrument.process_command(command))
+
+    def execute_control_action(self, action):
+        """Serialize dashboard control with an active HiSLIP session."""
+        if not self._control_lock.acquire(blocking=False):
+            raise RuntimeError("instrument is busy with an active client session")
+        try:
+            return action(self.instrument)
+        finally:
+            self._control_lock.release()
 
     def _fatal(self, connection: socket.socket, code: int, text: str) -> None:
         self._safe_send(connection, HiSLIPMessage(FATAL_ERROR, code, payload=text.encode("ascii")))
