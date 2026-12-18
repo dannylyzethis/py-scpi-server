@@ -34,6 +34,7 @@ from .scpi import (
     VNASweepSystem,
     VNATimeDomainSystem,
     detect_vna_model,
+    normalize_program_message,
     parse_program_message,
     register_acquisition_commands,
     register_active_device_commands,
@@ -64,6 +65,31 @@ logger = logging.getLogger(__name__)
 def _is_dmm(name, instrument_id) -> bool:
     identity = f"{name} {instrument_id}".upper()
     return "DMM" in identity
+
+
+def _command_text(command) -> str:
+    if isinstance(command, bytes):
+        return command.decode("utf-8", errors="replace")
+    return str(command)
+
+
+def _combine_responses(responses: list) -> str | bytes:
+    """Join compound-query replies, including a mix of text and binary blocks."""
+    if not responses:
+        return ""
+    if all(isinstance(response, str) for response in responses):
+        return ";".join(responses)
+    parts: list[bytes] = []
+    for response in responses:
+        if isinstance(response, BinaryResponse):
+            parts.append(response.encode())
+        elif isinstance(response, str):
+            parts.append(response.encode("utf-8"))
+        elif isinstance(response, (bytes, bytearray, memoryview)):
+            parts.append(bytes(response))
+        else:
+            parts.append(str(response).encode("utf-8"))
+    return b";".join(parts)
 
 
 class SCPIInstrument:
@@ -381,10 +407,14 @@ class SCPIInstrument:
             command.decode("utf-8", errors="replace") if isinstance(command, bytes) else command
         )
         self.command_count += 1
-        command = command.strip()
-        if not command:
+        if isinstance(command, str):
+            raw = command.encode("utf-8")
+        else:
+            raw = bytes(command)
+        raw = normalize_program_message(raw)
+        if not raw:
             return ""
-        response = self._process_program_message(command)
+        response = self._process_program_message(raw)
         error = self.error_queue.last_response() if self.error_queue else None
         for observer in tuple(self._command_observers):
             try:
@@ -407,7 +437,7 @@ class SCPIInstrument:
             response = self._process_single_command(unit)
             if response:
                 responses.append(response)
-        return ";".join(responses) if responses else ""
+        return _combine_responses(responses)
 
     def _process_single_command(self, command):
         """Process one command through the typed registry, then CSV compatibility."""
@@ -425,11 +455,11 @@ class SCPIInstrument:
         try:
             handled, result = self.csv_compatibility.dispatch(command)
         except Exception:
-            self.error_queue.push(-310, f"command execution failed; {command}")
+            self.error_queue.push(-310, f"command execution failed; {_command_text(command)}")
             return ""
         if handled:
             if isinstance(result, (BinaryResponse, bytes, bytearray, memoryview)):
                 return result
             return str(result) if result is not None else ""
-        self.error_queue.push(-113, command)
+        self.error_queue.push(-113, _command_text(command))
         return ""

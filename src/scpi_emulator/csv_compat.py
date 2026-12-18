@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from .scpi.errors import ErrorQueue
 from .scpi.output import BinaryResponse
+from .scpi.parser import normalize_program_message
 
 if TYPE_CHECKING:
     from .scenario import ScenarioPlayer
@@ -79,13 +80,13 @@ class CSVCommandAdapter:
             self.commands[query_command] = self._stateful_query(base_name, default)
 
     def dispatch(self, command: str | bytes) -> tuple[bool, Any]:
-        if isinstance(command, bytes):
-            try:
-                command = command.decode("utf-8")
-            except UnicodeDecodeError:
-                self.error_queue.push(-102, "binary data is not valid for a CSV command")
-                return True, ""
-        command = command.strip()
+        raw = command.encode("utf-8") if isinstance(command, str) else bytes(command)
+        raw = normalize_program_message(raw)
+        try:
+            command = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            self.error_queue.push(-102, "binary data is not valid for a CSV command")
+            return True, ""
         normalized = command.upper()
         handler = self.commands.get(normalized)
         if handler is not None:

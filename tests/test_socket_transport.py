@@ -309,3 +309,48 @@ def test_stalled_reader_is_bounded_by_send_timeout() -> None:
         server._execute_message(client, b"*IDN?")
 
     assert client.timeouts == [0.25]
+
+
+def test_flush_unterminated_keeps_incomplete_frames_buffered() -> None:
+    framer = SocketMessageFramer(SocketTransportConfig())
+    assert framer.feed(b"MMEM:DATA #15hel") == ()
+    assert framer.flush_unterminated() is None
+    assert framer.buffered_bytes == len(b"MMEM:DATA #15hel")
+    assert framer.feed(b"lo\n") == (b"MMEM:DATA #15hello",)
+
+    assert framer.feed(b'DISP:TEXT "unterminated') == ()
+    assert framer.flush_unterminated() is None
+    assert framer.feed(b' text"\n') == (b'DISP:TEXT "unterminated text"',)
+
+    assert framer.feed(b"SYST:VERS?") == ()
+    assert framer.flush_unterminated() == b"SYST:VERS?"
+
+
+def test_idle_flush_does_not_split_a_slow_definite_block() -> None:
+    instrument = SCPIInstrument("Binary Framing", "binary_framing")
+    instrument.core_registry.register(
+        CommandSpec(
+            path=(HeaderNode("MMEMory"), HeaderNode("DATA")),
+            parameters=(ParameterSpec(ParameterType.BINARY, "data"),),
+            handler=lambda invocation, data: str(len(data)),
+        )
+    )
+    server = SCPIServer(
+        instrument,
+        SimpleNamespace(web_dashboard=None),
+        host="127.0.0.1",
+        port=0,
+    )
+    assert server.start()
+    payload = b"\n\r hello"
+    block = b"#1" + str(len(payload)).encode("ascii") + payload
+    message = b"MMEM:DATA " + block + b"\n"
+    try:
+        with closing(socket.create_connection(("127.0.0.1", server.port), timeout=2)) as client:
+            client.settimeout(2)
+            client.sendall(message[:14])
+            time.sleep(0.45)
+            client.sendall(message[14:])
+            assert client.recv(64) == f"{len(payload)}\n".encode("ascii")
+    finally:
+        server.stop()

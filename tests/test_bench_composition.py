@@ -10,6 +10,7 @@ from scpi_emulator.bench import (
     BenchDefinition,
     BenchFormatError,
     BenchInstrument,
+    BenchRuntime,
     BenchStartError,
     ResourceAddress,
     dumps_bench,
@@ -304,6 +305,34 @@ def test_failed_second_bind_rolls_back_the_first_server() -> None:
 
     with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as probe:
         probe.bind(("127.0.0.1", first_port))
+
+
+def test_start_all_reapplies_the_last_bind_host() -> None:
+    port = free_port()
+    definition = BenchDefinition(
+        "host-bench",
+        (
+            BenchInstrument(
+                "meter1",
+                "virtual-dmm",
+                "dmm",
+                ResourceAddress("raw-socket", "localhost", port),
+            ),
+        ),
+    )
+    composed = BenchComposer(build_driver_catalog(discover_plugins=False)).compose(definition)
+    runtime = BenchRuntime(composed)
+    runtime.start(bind_host="127.0.0.1")
+    try:
+        assert runtime.servers["meter1"].host == "127.0.0.1"
+        runtime.stop()
+        assert runtime.start_all_servers() is True
+        assert runtime.servers["meter1"].host == "127.0.0.1"
+        runtime.stop()
+        assert runtime.start_all_servers("127.0.0.1") is True
+        assert runtime.servers["meter1"].host == "127.0.0.1"
+    finally:
+        runtime.stop()
 
 
 def test_composed_vxi11_resource_starts_transactionally() -> None:

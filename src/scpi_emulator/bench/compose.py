@@ -211,7 +211,9 @@ class BenchRuntime:
             for item in self.bench.instruments
         }
 
-    def start_all_servers(self) -> bool:
+    def start_all_servers(self, host: str | None = None) -> bool:
+        if host is not None:
+            self._last_bind_host = host
         if not self.running:
             self.start(bind_host=self._last_bind_host)
         return True

@@ -98,6 +98,7 @@ from .parser import (
     ProgramMessage,
     SCPIParseError,
     mnemonic_matches,
+    normalize_program_message,
     parse_program_message,
     split_program_message_units,
 )
@@ -229,6 +230,7 @@ __all__ = [
     "detect_vna_model",
     "load_command_manifest",
     "mnemonic_matches",
+    "normalize_program_message",
     "parse_program_message",
     "split_program_message_units",
     "register_status_commands",

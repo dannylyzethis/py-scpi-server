@@ -89,8 +89,12 @@ class SocketMessageFramer:
         return tuple(messages)
 
     def flush_unterminated(self) -> bytes | None:
-        """Return a legacy timeout-delimited message while preserving the same size bound."""
-        if not self._buffer:
+        """Return a legacy timeout-delimited message while preserving the same size bound.
+
+        Incomplete quoted strings and IEEE blocks stay buffered. Flushing them at the
+        idle timeout would split one program message across two commands.
+        """
+        if not self._buffer or self._awaiting_frame_bytes():
             return None
         self._check_bound()
         message = bytes(self._buffer)
@@ -137,6 +141,43 @@ class SocketMessageFramer:
                     return index, len(terminator)
             index += 1
         return None
+
+    def _awaiting_frame_bytes(self) -> bool:
+        """Whether the buffer still needs data to finish a quote or IEEE block."""
+        data = self._buffer
+        index = 0
+        quote: int | None = None
+        while index < len(data):
+            value = data[index]
+            if quote is not None:
+                if value == quote:
+                    if index + 1 < len(data) and data[index + 1] == quote:
+                        index += 2
+                        continue
+                    quote = None
+                index += 1
+                continue
+            if value in (ord('"'), ord("'")):
+                quote = value
+                index += 1
+                continue
+            if value == ord("#"):
+                if index + 1 >= len(data):
+                    return True
+                digit = data[index + 1]
+                if not ord("0") <= digit <= ord("9"):
+                    index += 1
+                    continue
+                if digit == ord("0"):
+                    return True
+                block_end = self._definite_block_end(index)
+                if block_end is None:
+                    return True
+                if block_end > index + 1:
+                    index = block_end
+                    continue
+            index += 1
+        return quote is not None
 
     def _definite_block_end(self, marker: int) -> int | None:
         data = self._buffer

@@ -170,16 +170,104 @@ def split_program_message_units(message: str | bytes) -> tuple[str | bytes, ...]
         raise SCPIParseError("program message is not valid UTF-8", error.start) from error
 
 
+_PROGRAM_WHITESPACE = b" \t\r\n\v\f"
+
+
+def normalize_program_message(message: bytes) -> bytes:
+    """Remove unprotected whitespace without truncating a definite binary block.
+
+    Leading and trailing space, tab, CR, and LF are ignored the way ``bytes.strip()``
+    ignores them, except bytes that belong to a quoted string or to a definite-length
+    IEEE 488.2 block. Those bytes stay in the message even when they are whitespace.
+    """
+    data = bytes(message)
+    if not data:
+        return b""
+    protected = _protected_spans(data)
+
+    def is_protected(index: int) -> bool:
+        return any(begin <= index < end for begin, end in protected)
+
+    start = 0
+    end = len(data)
+    while start < end and data[start] in _PROGRAM_WHITESPACE and not is_protected(start):
+        start += 1
+    while end > start and data[end - 1] in _PROGRAM_WHITESPACE and not is_protected(end - 1):
+        end -= 1
+    return data[start:end]
+
+
+def _protected_spans(data: bytes) -> list[tuple[int, int]]:
+    """Return quoted strings and definite blocks whose bytes must not be stripped."""
+    spans: list[tuple[int, int]] = []
+    index = 0
+    length = len(data)
+    quote: int | None = None
+    quote_start = 0
+    while index < length:
+        value = data[index]
+        if quote is not None:
+            if value == quote:
+                if index + 1 < length and data[index + 1] == quote:
+                    index += 2
+                    continue
+                spans.append((quote_start, index + 1))
+                quote = None
+            index += 1
+            continue
+        if value in (ord("'"), ord('"')):
+            quote = value
+            quote_start = index
+            index += 1
+            continue
+        if value == ord("#"):
+            span_end = _definite_protected_end(data, index)
+            if span_end is None:
+                spans.append((index, length))
+                break
+            if span_end > index:
+                spans.append((index, span_end))
+                index = span_end
+                continue
+        index += 1
+    if quote is not None:
+        spans.append((quote_start, length))
+    return spans
+
+
+def _definite_protected_end(data: bytes, start: int) -> int | None:
+    """Exclusive end of a definite block, or 0 when '#' is not one.
+
+    ``None`` means the definite-length header or payload is incomplete, so the
+    remainder of the buffer has to be preserved. Indefinite ``#0`` blocks are not
+    protected here; their terminating newline is still a message terminator.
+    """
+    if start + 1 >= len(data):
+        return None
+    digit = data[start + 1]
+    if not ord("0") <= digit <= ord("9"):
+        return 0
+    digit_count = digit - ord("0")
+    if digit_count == 0:
+        return 0
+    length_end = start + 2 + digit_count
+    if length_end > len(data):
+        return None
+    length_bytes = data[start + 2 : length_end]
+    if not length_bytes.isdigit():
+        return 0
+    payload_end = length_end + int(length_bytes)
+    if payload_end > len(data):
+        return None
+    return payload_end
+
+
 def _remove_terminator(data: bytes) -> bytes:
-    if data.endswith(b"\r\n"):
-        return data[:-2]
-    if data.endswith((b"\n", b"\r")):
-        return data[:-1]
-    return data
+    return normalize_program_message(data)
 
 
 def _trim(data: bytes) -> bytes:
-    return data.strip(b" \t")
+    return normalize_program_message(data)
 
 
 def _split_header_and_parameters(unit: bytes) -> tuple[bytes, bytes | None]:

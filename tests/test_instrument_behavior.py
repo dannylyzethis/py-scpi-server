@@ -4,7 +4,14 @@ from threading import Thread
 import pytest
 
 from scpi_emulator.instrument import SCPIInstrument
-from scpi_emulator.scpi import OutputQueue
+from scpi_emulator.scpi import (
+    BinaryResponse,
+    CommandSpec,
+    HeaderNode,
+    OutputQueue,
+    ParameterSpec,
+    ParameterType,
+)
 
 
 @pytest.fixture
@@ -180,3 +187,33 @@ def test_semicolon_inside_quoted_parameter_is_not_a_command_separator() -> None:
     instrument.add_command("LABEL (.+)", "{value}")
     assert instrument.process_command('LABEL "A;B"') == '"A;B"'
     assert instrument.process_command('LABEL "A;B";LABEL MixedCase') == '"A;B";MixedCase'
+
+
+def test_definite_block_trailing_whitespace_is_not_stripped() -> None:
+    instrument = SCPIInstrument("Binary", "binary")
+    captured = {}
+
+    def capture(_invocation, data):
+        captured["data"] = bytes(data)
+        return "1"
+
+    instrument.core_registry.register(
+        CommandSpec(
+            path=(HeaderNode("MMEMory"), HeaderNode("DATA")),
+            parameters=(ParameterSpec(ParameterType.BINARY, "data"),),
+            handler=capture,
+        )
+    )
+    payload = b"\n\r \t"
+    block = b"#1" + str(len(payload)).encode("ascii") + payload
+    assert instrument.process_command(b"MMEM:DATA " + block) == "1"
+    assert captured["data"] == payload
+    assert instrument.process_command(b"  MMEM:DATA " + block + b"\n") == "1"
+    assert captured["data"] == payload
+
+
+def test_compound_query_joins_binary_and_text_replies() -> None:
+    instrument = SCPIInstrument("Binary", "binary")
+    instrument.add_binary_query("CALC:DATA?", b"\r\n ")
+    response = instrument.process_command(b"CALC:DATA?;SYST:VERS?")
+    assert response == BinaryResponse(b"\r\n ").encode() + b";1999.0"
