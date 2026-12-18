@@ -400,24 +400,38 @@ def test_send_retries_timeouts_without_using_the_receive_poll_timeout() -> None:
 
 
 def test_send_unblocks_when_the_socket_is_closed() -> None:
-    left, right = socket.socketpair()
-    left.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
-    right.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
-    left.settimeout(0.05)
-    message = HiSLIPMessage(DATA_END, payload=b"x" * (1024 * 1024))
+    class ClosedDuringSend:
+        def __init__(self) -> None:
+            self.timeout: float | None = 0.05
+            self.started = threading.Event()
+            self.release = threading.Event()
+
+        def gettimeout(self) -> float | None:
+            return self.timeout
+
+        def settimeout(self, value: float | None) -> None:
+            self.timeout = value
+
+        def send(self, _data: bytes | memoryview) -> int:
+            self.started.set()
+            assert self.release.wait(2)
+            raise ConnectionAbortedError("socket closed")
+
+    connection = ClosedDuringSend()
     outcome: list[BaseException] = []
 
     def send() -> None:
         try:
-            send_message(left, message)
+            send_message(connection, HiSLIPMessage(DATA_END, payload=b"abc"))
         except OSError as error:
             outcome.append(error)
 
     thread = threading.Thread(target=send)
     thread.start()
-    time.sleep(0.05)
-    right.close()
-    left.close()
-    thread.join(2)
+    assert connection.started.wait(1)
+    assert connection.timeout == SESSION_SEND_TIMEOUT
+    connection.release.set()
+    thread.join(1)
     assert not thread.is_alive()
-    assert outcome and not isinstance(outcome[0], socket.timeout)
+    assert isinstance(outcome[0], ConnectionAbortedError)
+    assert connection.timeout == 0.05
