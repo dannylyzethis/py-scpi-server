@@ -69,9 +69,7 @@ def build_lxi_service_records(
     if vxi11_port is not None:
         vxi11_properties = dict(properties)
         vxi11_port = _port(vxi11_port)
-        vxi11_properties["VisaAddress"] = format_vxi11_visa_resource(
-            advertised_hostname, vxi11_port
-        )
+        vxi11_properties["VisaAddress"] = format_vxi11_visa_resource(advertised_hostname)
         records.append(
             LXIServiceRecord(
                 VXI11_SERVICE_TYPE,

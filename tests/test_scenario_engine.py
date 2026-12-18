@@ -3,6 +3,7 @@ import gzip
 import json
 import struct
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -411,6 +412,22 @@ def test_concurrent_reads_consume_each_queued_sample_once() -> None:
 
     assert sorted(values) == list(range(count))
     assert player.position("queue").exhausted is True
+
+
+def test_oversized_scenario_file_is_rejected_before_it_is_read(tmp_path, monkeypatch) -> None:
+    from scpi_emulator.scenario.codec import MAX_SCENARIO_CONTAINER_BYTES
+
+    source = tmp_path / "huge.json"
+    with source.open("wb") as handle:
+        handle.seek(MAX_SCENARIO_CONTAINER_BYTES)
+        handle.write(b"x")
+
+    def fail_read(self):
+        raise AssertionError("oversized scenario was read into memory")
+
+    monkeypatch.setattr(Path, "read_bytes", fail_read)
+    with pytest.raises(ScenarioFormatError, match="scenario input exceeds"):
+        load_scenario(source)
 
 
 def test_pathological_scenario_inputs_fail_cleanly() -> None:

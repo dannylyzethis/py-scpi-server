@@ -40,18 +40,15 @@ VXI_IO_TIMEOUT = 15
 STANDARD_PORTMAPPER_PORT = 111
 
 
-def format_vxi11_visa_resource(host: str, port: int = STANDARD_PORTMAPPER_PORT) -> str:
-    """Format a VXI-11 VISA resource for a configured portmapper port.
+def format_vxi11_visa_resource(host: str) -> str:
+    """Return the standard VXI-11 VISA resource for ``host``.
 
-    Port 111 stays ``TCPIP::<host>::inst0::INSTR``. Any other port is included as
-    ``TCPIP::<host>,<port>::inst0::INSTR`` so the printed resource names that
-    endpoint instead of looking like the standard portmapper resource.
+    PyVISA-Py reads ``TCPIP::<host>,<port>::inst0::INSTR`` as a direct core RPC
+    port. The portmapper port stays on the bench resource and the LXI service
+    port instead of being placed in that slot. After startup, ``VXI11Server.port``
+    is the core RPC port for the separate development resource form.
     """
-    if isinstance(port, bool) or not isinstance(port, int):
-        raise ValueError("VXI-11 port must be an integer")
-    if port == STANDARD_PORTMAPPER_PORT:
-        return f"TCPIP::{host}::inst0::INSTR"
-    return f"TCPIP::{host},{port}::inst0::INSTR"
+    return f"TCPIP::{host}::inst0::INSTR"
 
 
 FLAG_WAITLOCK = 1
@@ -350,7 +347,7 @@ class VXI11Server:
         host="127.0.0.1",
         core_port=0,
         abort_port=0,
-        portmapper_port=111,
+        portmapper_port=STANDARD_PORTMAPPER_PORT,
         max_receive_size=1024 * 1024,
         client_poll_timeout: float | None = None,
     ) -> None:

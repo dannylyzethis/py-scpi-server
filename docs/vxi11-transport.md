@@ -45,11 +45,10 @@ than requiring status polling.
 
 The standard portmapper listens on TCP port 111. Binding that port can require elevated privileges
 on Unix-like systems. `VXI11Server` also supports an arbitrary portmapper port and an ephemeral core
-port for isolated tests. A bench resource on port 111 prints `TCPIP::<host>::inst0::INSTR`. A bench
-that selects another portmapper port prints `TCPIP::<host>,<port>::inst0::INSTR` so the configured
-port stays visible. PyVISA-Py supports bypassing portmapper lookup with the development resource
-form `TCPIP0::127.0.0.1,<core-port>::inst0::INSTR`. That comma is the core RPC port
-(`VXI11Server.port`), which is not the same number as a nonstandard portmapper port.
+port for isolated tests. Bench and LXI VISA resources stay `TCPIP::<host>::inst0::INSTR`. A custom
+portmapper port is the bench resource port and the LXI service port, not part of that resource
+string. PyVISA-Py supports bypassing portmapper lookup with the development resource form
+`TCPIP0::127.0.0.1,<core-port>::inst0::INSTR`. The comma is the core RPC port (`VXI11Server.port`).
 
 The test suite exercises RPC record/XDR encoding, port lookup, real PyVISA-Py INSTR query/write/read,
 Device Clear state preservation, bus trigger, exclusive links, abort, and serial poll. A native

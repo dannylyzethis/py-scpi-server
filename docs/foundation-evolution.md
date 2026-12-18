@@ -431,7 +431,7 @@ developer or build agent to have a costly instrument attached.
 
 As of 2026-12-18:
 
-- The complete automated suite has 502 passing tests and no expected failures. Two cases skip when
+- The complete automated suite has 506 passing tests and no expected failures. Two cases skip when
   a native VISA library is absent. CSV compatibility preserves parameter case and quote-safe
   program-message boundaries.
 - The vna-2-port and vna-4-port manifests each report 393/393 documented commands in the current snapshot.

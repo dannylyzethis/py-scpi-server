@@ -32,6 +32,7 @@ from scpi_emulator.hislip_transport import (
     KEEPALIVE_IDLE_SECONDS,
     PROTOCOL_VERSION,
     SESSION_POLL_TIMEOUT,
+    SESSION_SEND_TIMEOUT,
     TRIGGER,
     HiSLIPMessage,
     HiSLIPServer,
@@ -271,10 +272,18 @@ class _BlockingSocket:
     def __init__(self) -> None:
         self.started = threading.Event()
         self.release = threading.Event()
+        self._timeout: float | None = None
 
-    def sendall(self, _data: bytes) -> None:
+    def gettimeout(self) -> float | None:
+        return self._timeout
+
+    def settimeout(self, value: float | None) -> None:
+        self._timeout = value
+
+    def send(self, data: bytes | memoryview) -> int:
         self.started.set()
         assert self.release.wait(2)
+        return len(data)
 
 
 def test_srq_send_does_not_hold_the_server_lock() -> None:
@@ -332,3 +341,83 @@ def test_async_device_clear_waits_for_the_sync_command(running_hislip) -> None:
         worker.join(1)
         asynchronous.close()
         sync.close()
+
+
+def test_delayed_payload_is_not_parsed_as_a_new_header() -> None:
+    instrument = SCPIInstrument("Delayed HiSLIP", "delayed")
+    server = HiSLIPServer(instrument, port=0, session_poll_timeout=0.05)
+    assert server.start()
+    sync, asynchronous = open_channels(server)
+    try:
+        encoded = HiSLIPMessage(DATA_END, parameter=7, payload=b"*IDN?\n").encode()
+        sync.sendall(encoded[: HEADER.size])
+        time.sleep(0.2)
+        sync.sendall(encoded[HEADER.size :])
+        response = receive_message(sync)
+        assert response.message_type == DATA_END
+        assert response.parameter == 7
+        assert response.payload.startswith(b"SCPI_Emulator,Delayed HiSLIP,delayed,")
+        assert server._session is not None and not server._session.closed
+    finally:
+        asynchronous.close()
+        sync.close()
+        server.stop()
+
+
+class _TimeoutThenSend:
+    def __init__(self) -> None:
+        self.timeout: float | None = 0.05
+        self.observed: list[float | None] = []
+        self.buffer = bytearray()
+        self.attempts = 0
+
+    def gettimeout(self) -> float | None:
+        return self.timeout
+
+    def settimeout(self, value: float | None) -> None:
+        self.timeout = value
+
+    def send(self, data: bytes | memoryview) -> int:
+        self.observed.append(self.timeout)
+        self.attempts += 1
+        if self.attempts == 1:
+            raise socket.timeout()
+        chunk = bytes(data[:8])
+        self.buffer.extend(chunk)
+        return len(chunk)
+
+
+def test_send_retries_timeouts_without_using_the_receive_poll_timeout() -> None:
+    connection = _TimeoutThenSend()
+    message = HiSLIPMessage(DATA_END, payload=b"abcdef")
+
+    send_message(connection, message)
+
+    assert connection.timeout == 0.05
+    assert connection.observed
+    assert set(connection.observed) == {SESSION_SEND_TIMEOUT}
+    assert bytes(connection.buffer) == message.encode()
+
+
+def test_send_unblocks_when_the_socket_is_closed() -> None:
+    left, right = socket.socketpair()
+    left.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
+    right.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+    left.settimeout(0.05)
+    message = HiSLIPMessage(DATA_END, payload=b"x" * (1024 * 1024))
+    outcome: list[BaseException] = []
+
+    def send() -> None:
+        try:
+            send_message(left, message)
+        except OSError as error:
+            outcome.append(error)
+
+    thread = threading.Thread(target=send)
+    thread.start()
+    time.sleep(0.05)
+    right.close()
+    left.close()
+    thread.join(2)
+    assert not thread.is_alive()
+    assert outcome and not isinstance(outcome[0], socket.timeout)

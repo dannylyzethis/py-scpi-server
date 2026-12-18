@@ -350,11 +350,13 @@ def test_composed_vxi11_resource_starts_transactionally() -> None:
     )
     composed = BenchComposer(build_driver_catalog(discover_plugins=False)).compose(definition)
 
-    assert composed.resources() == {"vna1": f"TCPIP::127.0.0.1,{portmapper_port}::inst0::INSTR"}
+    assert composed.resources() == {"vna1": "TCPIP::127.0.0.1::inst0::INSTR"}
+    assert composed.instrument("vna1").definition.resource.port == portmapper_port
     runtime = composed.start()
     try:
         assert isinstance(runtime.servers["vna1"], VXI11Server)
         assert runtime.servers["vna1"].running is True
+        assert runtime.servers["vna1"].portmapper.port == portmapper_port
     finally:
         runtime.stop()
 

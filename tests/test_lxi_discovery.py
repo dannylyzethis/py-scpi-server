@@ -37,7 +37,8 @@ def test_lxi_records_share_identity_and_use_configured_ports() -> None:
         "FirmwareVersion",
     ]
     assert records[0].properties["VisaAddress"] == ("TCPIP::scpi-test.local.::hislip0,4881::INSTR")
-    assert records[1].properties["VisaAddress"] == ("TCPIP::scpi-test.local.,1234::inst0::INSTR")
+    assert records[1].properties["VisaAddress"] == "TCPIP::scpi-test.local.::inst0::INSTR"
+    assert records[1].port == 1234
     standard = build_lxi_service_records(
         instrument,
         host="127.0.0.1",

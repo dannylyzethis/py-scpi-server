@@ -20,6 +20,7 @@ KEEPALIVE_IDLE_SECONDS = 30
 KEEPALIVE_INTERVAL_SECONDS = 5
 KEEPALIVE_PROBE_COUNT = 3
 SESSION_POLL_TIMEOUT = 5.0
+SESSION_SEND_TIMEOUT = 30.0
 
 INITIALIZE = 0
 INITIALIZE_RESPONSE = 1
@@ -135,6 +136,14 @@ def enable_tcp_keepalive(connection: socket.socket) -> None:
 
 
 def _recv_exact(connection: socket.socket, size: int) -> bytes | None:
+    """Read exactly ``size`` bytes.
+
+    A poll timeout before any byte of this read is reported to the caller so an
+    idle session can keep serving. Once this read has bytes, later poll timeouts
+    wait rather than returning a short buffer.
+    """
+    if size == 0:
+        return b""
     result = bytearray()
     while len(result) < size:
         try:
@@ -151,6 +160,22 @@ def _recv_exact(connection: socket.socket, size: int) -> bytes | None:
     return bytes(result)
 
 
+def _recv_message_remainder(connection: socket.socket, size: int) -> bytes:
+    """Finish a message whose header has already been consumed.
+
+    Poll timeouts must not drop that header. Waiting ends when the payload
+    arrives, the peer closes, or the socket is closed because the server stopped.
+    """
+    while True:
+        try:
+            payload = _recv_exact(connection, size)
+        except socket.timeout:
+            continue
+        if payload is None:
+            raise HiSLIPProtocolError("truncated HiSLIP payload")
+        return payload
+
+
 def receive_message(
     connection: socket.socket, *, maximum: int = DEFAULT_MAX_MESSAGE_SIZE
 ) -> HiSLIPMessage | None:
@@ -164,14 +189,33 @@ def receive_message(
         raise HiSLIPProtocolError(
             f"HiSLIP payload exceeds {maximum} bytes", code=ERROR_MESSAGE_TOO_LARGE
         )
-    payload = _recv_exact(connection, payload_length)
-    if payload is None and payload_length:
-        raise HiSLIPProtocolError("truncated HiSLIP payload")
-    return HiSLIPMessage(message_type, control_code, parameter, payload or b"")
+    payload = _recv_message_remainder(connection, payload_length)
+    return HiSLIPMessage(message_type, control_code, parameter, payload)
 
 
 def send_message(connection: socket.socket, message: HiSLIPMessage) -> None:
-    connection.sendall(message.encode())
+    """Send one message using the send timeout, not the idle-receive poll timeout.
+
+    A slow reader can take longer than the poll interval. Closing the socket
+    still unblocks the send so shutdown does not wait for that timeout.
+    """
+    pending = memoryview(message.encode())
+    previous = connection.gettimeout()
+    try:
+        connection.settimeout(SESSION_SEND_TIMEOUT)
+        while pending:
+            try:
+                sent = connection.send(pending)
+            except socket.timeout:
+                continue
+            if sent <= 0:
+                raise ConnectionError("HiSLIP send made no progress")
+            pending = pending[sent:]
+    finally:
+        try:
+            connection.settimeout(previous)
+        except OSError:
+            pass
 
 
 @dataclass
@@ -205,14 +249,22 @@ class HiSLIPServer:
         discovery_hostname: str | None = None,
         discovery_service_name: str | None = None,
         discovery_interfaces=None,
+        session_poll_timeout: float = SESSION_POLL_TIMEOUT,
     ) -> None:
         if max_message_size < HEADER.size:
             raise ValueError("max_message_size must be at least 16 bytes")
+        if (
+            isinstance(session_poll_timeout, bool)
+            or not isinstance(session_poll_timeout, (int, float))
+            or session_poll_timeout <= 0
+        ):
+            raise ValueError("session_poll_timeout must be a positive number")
         self.instrument = instrument
         self.host = host
         self.port = port
         self.subaddress = subaddress
         self.max_message_size = max_message_size
+        self.session_poll_timeout = float(session_poll_timeout)
         self.backlog = backlog
         self.advertise = advertise
         self.discovery_hostname = discovery_hostname
@@ -383,7 +435,7 @@ class HiSLIPServer:
                 parameter=(PROTOCOL_VERSION << 16) | identifier,
             ),
         )
-        connection.settimeout(SESSION_POLL_TIMEOUT)
+        connection.settimeout(self.session_poll_timeout)
         return session
 
     def _async_initialize(
@@ -408,7 +460,7 @@ class HiSLIPServer:
                 parameter=int.from_bytes(b"SCPI", "big"),
             ),
         )
-        connection.settimeout(SESSION_POLL_TIMEOUT)
+        connection.settimeout(self.session_poll_timeout)
         return session
 
     def _serve_sync(self, session: _Session) -> None:

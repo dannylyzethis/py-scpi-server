@@ -28,13 +28,7 @@ class ComposedInstrument:
     resource_template: str
 
     def resource_name(self, *, host: str | None = None) -> str:
-        resource = self.definition.resource
-        if resource.transport.casefold() == "vxi-11":
-            from scpi_emulator.vxi11_transport import format_vxi11_visa_resource
-
-            selected_host = resource.render("{host}", host=host)
-            return format_vxi11_visa_resource(selected_host, resource.port)
-        return resource.render(self.resource_template, host=host)
+        return self.definition.resource.render(self.resource_template, host=host)
 
 
 @dataclass(frozen=True)

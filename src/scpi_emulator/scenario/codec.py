@@ -30,7 +30,10 @@ MAX_SCENARIO_DEPTH = 32
 
 def load_scenario(path: str | Path) -> ScenarioDefinition:
     """Load JSON or the versioned compressed binary container from a file."""
-    return load_scenario_bytes(Path(path).read_bytes())
+    source = Path(path)
+    if source.stat().st_size > MAX_SCENARIO_CONTAINER_BYTES:
+        raise ScenarioFormatError(f"scenario input exceeds {MAX_SCENARIO_CONTAINER_BYTES} bytes")
+    return load_scenario_bytes(source.read_bytes())
 
 
 def load_scenario_bytes(data: bytes) -> ScenarioDefinition:
