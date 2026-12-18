@@ -119,7 +119,11 @@ class SCPIInstrument:
         register_common_commands(self.core_registry, lambda: self.identification, self._reset)
         register_status_commands(self.core_registry, self.status)
         register_operation_commands(self.core_registry, self.operation_manager)
-        register_acquisition_commands(self.core_registry, self.acquisition)
+        register_acquisition_commands(
+            self.core_registry,
+            self.acquisition,
+            include_sweep_time=self.vna_capabilities is None,
+        )
         register_format_commands(self.core_registry, self.data_format)
         if self.vna_capabilities is not None:
             register_capability_commands(self.core_registry, self.vna_capabilities)
@@ -190,7 +194,11 @@ class SCPIInstrument:
             self.vna_data.add_application(self.vna_time_domain)
             register_time_domain_commands(self.core_registry, self.vna_time_domain)
             self.vna_state_files = VNAStateFileStore(
-                self.vna_measurements, str(instrument_id), state_directory
+                self.vna_measurements,
+                self.vna_sweeps,
+                self.vna_active_device,
+                str(instrument_id),
+                state_directory,
             )
             register_state_file_commands(self.core_registry, self.vna_state_files)
             self.acquisition.add_trigger_listener(self.vna_data.notify_trigger)
@@ -231,7 +239,6 @@ class SCPIInstrument:
         self.status.clear_status()
         self.output_queue.clear()
         self.last_command = ""
-        self.command_count = 0
         self.csv_compatibility.link_stateful_commands()
 
     def _reset(self):

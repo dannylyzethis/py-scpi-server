@@ -37,5 +37,9 @@ manufacturer-specific state formats. The filename and enable workflows exercise 
 branching, recall, error handling, and downstream data processing without claiming measurement
 accuracy.
 
-The existence-only files behind `MMEM:STOR:STAT` remain intentionally narrow: they do not serialize
-time-domain, gate, fixture, sweep, scenario, hardware, or calibration state.
+The state files behind `MMEM:STOR:STAT` remain intentionally narrow: they serialize composition,
+source power start/stop and per-port levels, and gain-compression power start/stop/linear threshold.
+They do not serialize time-domain, gate, fixture, non-power sweep, scenario, hardware, or
+calibration state. Loading a version 2 file updates the stored power fields on the existing channel
+objects, so live frequency, segment tables, IF bandwidth, points, and non-power gain-compression
+settings remain. Version 1 files still restore composition only and leave power unchanged.
