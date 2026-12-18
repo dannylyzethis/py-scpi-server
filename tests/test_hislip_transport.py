@@ -257,7 +257,13 @@ def test_hislip_sockets_enable_keepalive_and_idle_polling(running_hislip) -> Non
     sync, asynchronous = open_channels(running_hislip)
     try:
         session = running_hislip._session
-        for connection in (session.sync, session.async_socket):
+        connections = (session.sync, session.async_socket)
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            if all(connection.gettimeout() == SESSION_POLL_TIMEOUT for connection in connections):
+                break
+            time.sleep(0.01)
+        for connection in connections:
             assert connection.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) == 1
             assert connection.gettimeout() == SESSION_POLL_TIMEOUT
             idle = getattr(socket, "TCP_KEEPIDLE", None)
