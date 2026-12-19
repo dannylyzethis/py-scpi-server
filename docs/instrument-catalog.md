@@ -32,7 +32,7 @@ Transports:
 | Name | Support | Resource template |
 |---|---|---|
 | `raw-socket` | `implemented` | `TCPIP::{host}::{port}::SOCKET` |
-| `vxi-11` | `implemented` | `TCPIP::{host}::INSTR` |
+| `vxi-11` | `implemented` | `TCPIP::{host}::inst0::INSTR` |
 | `hislip` | `implemented` | `TCPIP::{host}::hislip0,{port}::INSTR` |
 
 Scenario inputs:
@@ -59,7 +59,7 @@ Transports:
 | Name | Support | Resource template |
 |---|---|---|
 | `raw-socket` | `implemented` | `TCPIP::{host}::{port}::SOCKET` |
-| `vxi-11` | `implemented` | `TCPIP::{host}::INSTR` |
+| `vxi-11` | `implemented` | `TCPIP::{host}::inst0::INSTR` |
 | `hislip` | `implemented` | `TCPIP::{host}::hislip0,{port}::INSTR` |
 
 Scenario inputs:
@@ -111,7 +111,7 @@ Transports:
 | Name | Support | Resource template |
 |---|---|---|
 | `raw-socket` | `implemented` | `TCPIP::{host}::{port}::SOCKET` |
-| `vxi-11` | `implemented` | `TCPIP::{host}::INSTR` |
+| `vxi-11` | `implemented` | `TCPIP::{host}::inst0::INSTR` |
 | `hislip` | `implemented` | `TCPIP::{host}::hislip0,{port}::INSTR` |
 
 Scenario inputs:

@@ -73,6 +73,37 @@ def _command_text(command) -> str:
     return str(command)
 
 
+def identity_component(value: str, field_name: str) -> str:
+    """Return one ``*IDN?`` field that cannot shift comma-delimited parsing."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a non-empty string")
+    text = value.strip()
+    if any(character in text for character in ",\r\n"):
+        raise ValueError(f"{field_name} cannot contain commas or line breaks")
+    return text
+
+
+def four_field_identification(value: str) -> str:
+    """Accept a single field or exactly four comma-separated ``*IDN?`` fields.
+
+    A response with any other number of commas would shift manufacturer, model,
+    serial, and firmware when a client splits on commas. A comma-free legacy
+    response stays one field.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("instrument identification must be a non-empty string")
+    if any(character in value for character in "\r\n"):
+        raise ValueError("instrument identification cannot contain line breaks")
+    fields = value.strip().split(",")
+    if len(fields) == 1:
+        return fields[0]
+    if len(fields) != 4 or any(not field.strip() for field in fields):
+        raise ValueError(
+            "instrument identification must contain exactly four comma-separated fields"
+        )
+    return ",".join(field.strip() for field in fields)
+
+
 def _combine_responses(responses: list) -> str | bytes:
     """Join compound-query replies, including a mix of text and binary blocks."""
     if not responses:
@@ -137,11 +168,14 @@ class SCPIInstrument:
             self.vna_capabilities.command_capabilities if self.vna_capabilities is not None else ()
         )
         self.core_registry = CommandRegistry(registry_capabilities)
-        self.identification = (
-            self.vna_capabilities.identification
-            if self.vna_capabilities is not None
-            else f"SCPI_Emulator,{self.name},{serial_number or self.id},{EMULATOR_FIRMWARE}"
-        )
+        if self.vna_capabilities is not None:
+            self.identification = self.vna_capabilities.identification
+        else:
+            self.identification = (
+                f"SCPI_Emulator,{identity_component(str(self.name), 'instrument name')},"
+                f"{identity_component(str(serial_number or self.id), 'instrument serial number')},"
+                f"{identity_component(EMULATOR_FIRMWARE, 'instrument firmware')}"
+            )
         register_common_commands(self.core_registry, lambda: self.identification, self._reset)
         register_status_commands(self.core_registry, self.status)
         register_operation_commands(self.core_registry, self.operation_manager)
@@ -236,27 +270,35 @@ class SCPIInstrument:
         self.command_count = 0
         self._command_observers = []
 
+    @property
+    def identification(self) -> str:
+        return self._identification
+
+    @identification.setter
+    def identification(self, value: str) -> None:
+        self._identification = four_field_identification(value)
+
     def set_serial_number(self, serial_number):
         """Override the third field of the instrument's four-field identity response."""
-        if not isinstance(serial_number, str) or not serial_number.strip():
-            raise ValueError("serial number must be a non-empty string")
-        fields = self.identification.split(",", 3)
-        if len(fields) != 4:
-            raise ValueError("instrument identification must contain four comma-separated fields")
-        fields[2] = serial_number.strip()
+        serial = identity_component(serial_number, "serial number")
+        fields = self._identification_fields()
+        fields[2] = serial
         self.identification = ",".join(fields)
 
     def set_reported_model(self, reported_model):
         """Override the second field of the instrument's four-field identity response."""
-        if not isinstance(reported_model, str) or not reported_model.strip():
-            raise ValueError("reported model must be a non-empty string")
-        if any(character in reported_model for character in ",\r\n"):
-            raise ValueError("reported model cannot contain commas or line breaks")
-        fields = self.identification.split(",", 3)
-        if len(fields) != 4:
-            raise ValueError("instrument identification must contain four comma-separated fields")
-        fields[1] = reported_model.strip()
+        model = identity_component(reported_model, "reported model")
+        fields = self._identification_fields()
+        fields[1] = model
         self.identification = ",".join(fields)
+
+    def _identification_fields(self) -> list[str]:
+        fields = self.identification.split(",")
+        if len(fields) != 4:
+            raise ValueError(
+                "instrument identification must contain exactly four comma-separated fields"
+            )
+        return fields
 
     def visa_device_clear(self):
         """Simulate VISA Device Clear without resetting configured instrument state."""

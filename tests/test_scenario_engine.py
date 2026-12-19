@@ -1,7 +1,9 @@
 import base64
+import gzip
 import json
 import struct
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -410,3 +412,51 @@ def test_concurrent_reads_consume_each_queued_sample_once() -> None:
 
     assert sorted(values) == list(range(count))
     assert player.position("queue").exhausted is True
+
+
+def test_oversized_scenario_file_is_rejected_before_it_is_read(tmp_path, monkeypatch) -> None:
+    from scpi_emulator.scenario.codec import MAX_SCENARIO_CONTAINER_BYTES
+
+    source = tmp_path / "huge.json"
+    with source.open("wb") as handle:
+        handle.seek(MAX_SCENARIO_CONTAINER_BYTES)
+        handle.write(b"x")
+
+    def fail_read(self):
+        raise AssertionError("oversized scenario was read into memory")
+
+    monkeypatch.setattr(Path, "read_bytes", fail_read)
+    with pytest.raises(ScenarioFormatError, match="scenario input exceeds"):
+        load_scenario(source)
+
+
+def test_pathological_scenario_inputs_fail_cleanly() -> None:
+    from scpi_emulator.scenario.codec import (
+        MAX_SCENARIO_CONTAINER_BYTES,
+        MAX_SCENARIO_DEPTH,
+        MAX_SCENARIO_DOCUMENT_BYTES,
+    )
+
+    nested = "[" * (MAX_SCENARIO_DEPTH + 5) + "1" + "]" * (MAX_SCENARIO_DEPTH + 5)
+    document = (
+        '{"schema_version":1,"name":"deep","streams":{"s":{"kind":"scalar","samples":'
+        '[{"value":' + nested + "}]}}}"
+    )
+    with pytest.raises(ScenarioFormatError, match="nesting exceeds"):
+        loads_scenario(document)
+
+    quoted = "{" * 80
+    safe = {
+        "schema_version": 1,
+        "name": "braces",
+        "streams": {"s": {"kind": "scalar", "samples": [{"value": quoted}]}},
+    }
+    assert loads_scenario(json.dumps(safe)).streams[0].samples[0].value == quoted
+
+    payload = b'{"pad":"' + (b"A" * (MAX_SCENARIO_DOCUMENT_BYTES + 32)) + b'"}'
+    container = BINARY_MAGIC + gzip.compress(payload)
+    assert len(container) < MAX_SCENARIO_CONTAINER_BYTES
+    with pytest.raises(ScenarioFormatError, match="decompressed scenario exceeds"):
+        load_scenario_bytes(container)
+    with pytest.raises(ScenarioFormatError, match="scenario input exceeds"):
+        load_scenario_bytes(b"{" * (MAX_SCENARIO_CONTAINER_BYTES + 1))

@@ -7,7 +7,7 @@ import logging
 import re
 from pathlib import Path
 
-from .instrument import SCPIInstrument
+from .instrument import SCPIInstrument, four_field_identification
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,34 @@ class ExcelReader:
             raise ConfigurationError(f"{excel_path}: unable to read XLSX file: {error}") from error
 
     @classmethod
+    def _detect_delimiter(cls, sample: str) -> str:
+        """Prefer a delimiter that keeps the required header intact.
+
+        ``csv.Sniffer`` counts semicolons inside values and can treat a comma-delimited
+        file as semicolon-delimited. A header that already names every required column
+        with commas wins over that guess. Semicolon and tab files still match when the
+        comma split does not produce the required names.
+        """
+        header = sample.splitlines()[0] if sample else ""
+        matches: list[str] = []
+        for delimiter in (",", ";", "\t"):
+            try:
+                fields = next(csv.reader([header], delimiter=delimiter))
+            except csv.Error:
+                continue
+            normalized = [field.strip() for field in fields]
+            if all(column in normalized for column in cls.COLUMNS):
+                matches.append(delimiter)
+        if "," in matches:
+            return ","
+        if len(matches) == 1:
+            return matches[0]
+        try:
+            return csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
+        except csv.Error:
+            return ","
+
+    @classmethod
     def read_csv(cls, csv_path):
         """Read a CSV file and reject rows whose fields spill past the header."""
         try:
@@ -86,10 +114,7 @@ class ExcelReader:
             with open(csv_path, "r", newline="", encoding="utf-8-sig") as csvfile:
                 sample = csvfile.read(4096)
                 csvfile.seek(0)
-                try:
-                    delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
-                except csv.Error:
-                    delimiter = ","
+                delimiter = cls._detect_delimiter(sample)
 
                 logger.debug("Using delimiter: %r", delimiter)
                 reader = csv.DictReader(csvfile, delimiter=delimiter)
@@ -203,7 +228,10 @@ def load_compatibility_instruments(file_path, port_start=5025, *, reserved_ports
             if port in used_ports:
                 raise ConfigurationError(f"row {row_num}: duplicate port {port}")
 
-            current_instrument = SCPIInstrument(equipment_name, instrument_id)
+            try:
+                current_instrument = SCPIInstrument(equipment_name, instrument_id)
+            except ValueError as error:
+                raise ConfigurationError(f"row {row_num}: {error}") from error
             loaded_instruments[instrument_id] = {
                 "instrument": current_instrument,
                 "port": port,
@@ -233,7 +261,10 @@ def load_compatibility_instruments(file_path, port_start=5025, *, reserved_ports
                 )
             validate_compatibility_rule(validation, row_num)
             if command_key == "*IDN?":
-                current_instrument.identification = response
+                try:
+                    current_instrument.identification = four_field_identification(response)
+                except ValueError as error:
+                    raise ConfigurationError(f"row {row_num}: {error}") from error
             if command_key not in {"*IDN?", "*RST", "*TST?", "SYST:VERS?"}:
                 current_instrument.csv_compatibility.add_command(command, response, validation)
             current_commands.add(command_key)

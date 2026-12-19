@@ -75,11 +75,11 @@ class BenchInstrument:
         if not isinstance(self.resource, ResourceAddress):
             raise BenchFormatError(f"instrument {self.id!r} resource is invalid")
         if self.name is not None:
-            _text(self.name, "instrument name")
+            _identity_field(self.name, "instrument name")
         if self.firmware is not None:
-            _text(self.firmware, "instrument firmware")
+            _identity_field(self.firmware, "instrument firmware")
         if self.serial_number is not None:
-            _text(self.serial_number, "instrument serial number")
+            _identity_field(self.serial_number, "instrument serial number")
         if self.reported_model is not None:
             _identity_field(self.reported_model, "instrument reported_model")
         if not isinstance(self.configuration, Mapping):

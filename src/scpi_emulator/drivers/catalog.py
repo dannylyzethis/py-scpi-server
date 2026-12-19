@@ -219,11 +219,11 @@ class InstrumentRequest:
         _require_identifier(self.instrument_id, "instrument id")
         _require_identifier(self.model, "instrument model")
         if self.name is not None:
-            _require_text(self.name, "instrument name")
+            _require_identity_field(self.name, "instrument name")
         if self.firmware is not None:
-            _require_text(self.firmware, "instrument firmware")
+            _require_identity_field(self.firmware, "instrument firmware")
         if self.serial_number is not None:
-            _require_text(self.serial_number, "instrument serial number")
+            _require_identity_field(self.serial_number, "instrument serial number")
         if self.reported_model is not None:
             _require_identity_field(self.reported_model, "instrument reported_model")
         if not isinstance(self.configuration, Mapping):

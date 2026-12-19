@@ -18,12 +18,15 @@ every physical instrument.
 
 ## Near-term direction
 
-The active repository-cleanup initiative is tracked by Beads epic `scpi-38a`. It will split the
-current composition root into focused modules, make the dashboard self-contained and lifecycle-safe,
-repair the two remaining CSV parser limitations, consolidate CI, and remove stale repository
-material without changing supported instrument behavior.
+The repository cleanup that split the emulator into focused modules is in the current baseline.
+Instrument state, configuration loading, runtime selection, the CLI, interactive control, the typed
+SCPI core, benches, scenarios, and the raw, VXI-11, and HiSLIP transports each live in their own
+modules. The dashboard is self-contained, CSV command dispatch preserves parameter case and quoted
+semicolons, and CI runs the shared verification profiles on pull requests and on pushes to `main`
+(and version tags) rather than twice for every same-repository pull request. Raw sockets, VXI-11,
+and HiSLIP deliver asynchronous SRQ.
 
-After that foundation is simplified, feature work should prioritize:
+Feature work should prioritize:
 
 1. additional generic instrument drivers and scenario adapters;
 2. better bench creation and inspection through the interactive manager and dashboard;

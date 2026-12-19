@@ -30,6 +30,15 @@ class CapabilityError(ValueError):
     """Raised when a requested VNA configuration cannot exist."""
 
 
+def _identity_text(value: str, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise CapabilityError(f"{field_name} must be a non-empty string")
+    text = value.strip()
+    if any(character in text for character in ",\r\n"):
+        raise CapabilityError(f"{field_name} cannot contain commas or line breaks")
+    return text
+
+
 @dataclass(frozen=True)
 class VNACapabilities:
     model: str
@@ -84,6 +93,8 @@ class VNACapabilities:
             frequency_minimum_hz,
             frequency_maximum_hz,
         )
+        serial = _identity_text(serial, "serial")
+        firmware = _identity_text(firmware, "firmware")
         return cls(
             model=model,
             instrument_class="VNA",

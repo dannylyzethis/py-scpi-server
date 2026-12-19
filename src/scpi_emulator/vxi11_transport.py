@@ -37,6 +37,19 @@ VXI_OPERATION_NOT_SUPPORTED = 8
 VXI_DEVICE_LOCKED = 11
 VXI_NO_LOCK_HELD = 12
 VXI_IO_TIMEOUT = 15
+STANDARD_PORTMAPPER_PORT = 111
+
+
+def format_vxi11_visa_resource(host: str) -> str:
+    """Return the standard VXI-11 VISA resource for ``host``.
+
+    PyVISA-Py reads ``TCPIP::<host>,<port>::inst0::INSTR`` as a direct core RPC
+    port. The portmapper port stays on the bench resource and the LXI service
+    port instead of being placed in that slot. After startup, ``VXI11Server.port``
+    is the core RPC port for the separate development resource form.
+    """
+    return f"TCPIP::{host}::inst0::INSTR"
+
 
 FLAG_WAITLOCK = 1
 FLAG_END = 8
@@ -334,7 +347,7 @@ class VXI11Server:
         host="127.0.0.1",
         core_port=0,
         abort_port=0,
-        portmapper_port=111,
+        portmapper_port=STANDARD_PORTMAPPER_PORT,
         max_receive_size=1024 * 1024,
         client_poll_timeout: float | None = None,
     ) -> None:

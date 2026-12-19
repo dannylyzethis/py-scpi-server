@@ -3,6 +3,11 @@ from pathlib import Path
 
 import pytest
 
+from scpi_emulator.configuration import (
+    ConfigurationError,
+    ExcelReader,
+    load_compatibility_instruments,
+)
 from scpi_emulator.runtime import SCPIEmulatorManager
 from scpi_emulator.scenario import (
     AdvancePolicy,
@@ -260,3 +265,47 @@ def test_csv_response_marker_reads_and_advances_attached_scenario(tmp_path: Path
     assert instrument.process_command("NEXT ignored") == "2.5"
     assert instrument.process_command("VALUE?") == "2.5"
     assert instrument.process_command("STATUS?") == "READY"
+
+
+def test_comma_csv_with_semicolons_is_not_sniffed_as_semicolon_delimited(tmp_path: Path) -> None:
+    config = tmp_path / "semicolons.csv"
+    config.write_text(
+        'Equipment,Port,Command,Response,Validation\nMeter,5025,DATA?,;"a";b;c;d,\n',
+        encoding="utf-8",
+    )
+
+    rows = ExcelReader.read_csv(config)
+
+    assert rows == [
+        {
+            "Equipment": "Meter",
+            "Port": "5025",
+            "Command": "DATA?",
+            "Response": ';"a";b;c;d',
+            "Validation": "",
+        }
+    ]
+
+
+def test_semicolon_delimited_csv_still_loads(tmp_path: Path) -> None:
+    config = tmp_path / "european.csv"
+    config.write_text(
+        "Equipment;Port;Command;Response;Validation\nMeter;5025;DATA?;1,25;range:0,10\n",
+        encoding="utf-8",
+    )
+
+    rows = ExcelReader.read_csv(config)
+
+    assert rows[0]["Response"] == "1,25"
+    assert rows[0]["Validation"] == "range:0,10"
+
+
+def test_identification_rejects_extra_commas(tmp_path: Path) -> None:
+    config = tmp_path / "identity.csv"
+    config.write_text(
+        "Equipment,Port,Command,Response,Validation\n"
+        'Meter,5025,*IDN?,"Vendor,Model,Serial,Firm,Extra",\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError, match="exactly four"):
+        load_compatibility_instruments(config)

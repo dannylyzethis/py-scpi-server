@@ -37,6 +37,22 @@ def test_lxi_records_share_identity_and_use_configured_ports() -> None:
         "FirmwareVersion",
     ]
     assert records[0].properties["VisaAddress"] == ("TCPIP::scpi-test.local.::hislip0,4881::INSTR")
+    assert records[1].properties["VisaAddress"] == "TCPIP::scpi-test.local.::inst0::INSTR"
+    assert records[1].port == 1234
+    standard = build_lxi_service_records(
+        instrument,
+        host="127.0.0.1",
+        hostname="scpi-test",
+        vxi11_port=111,
+    )
+    assert standard[0].properties["VisaAddress"] == "TCPIP::scpi-test.local.::inst0::INSTR"
+
+
+def test_lxi_identity_fields_reject_extra_commas() -> None:
+    instrument = SCPIInstrument("Discovery Test", "serial-1")
+    instrument._identification = "Vendor,Model,Serial,Firm,Extra"
+    with pytest.raises(ValueError, match="exactly four"):
+        build_lxi_service_records(instrument, host="127.0.0.1", vxi11_port=111)
 
 
 def test_lxi_record_validation() -> None:

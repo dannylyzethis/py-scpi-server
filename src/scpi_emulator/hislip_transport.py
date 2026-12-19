@@ -16,6 +16,11 @@ PROLOGUE = b"HS"
 PROTOCOL_VERSION = 0x0100
 DEFAULT_PORT = 4880
 DEFAULT_MAX_MESSAGE_SIZE = 1024 * 1024
+KEEPALIVE_IDLE_SECONDS = 30
+KEEPALIVE_INTERVAL_SECONDS = 5
+KEEPALIVE_PROBE_COUNT = 3
+SESSION_POLL_TIMEOUT = 5.0
+SESSION_SEND_TIMEOUT = 30.0
 
 INITIALIZE = 0
 INITIALIZE_RESPONSE = 1
@@ -82,16 +87,93 @@ class HiSLIPMessage:
         )
 
 
+def enable_tcp_keepalive(connection: socket.socket) -> None:
+    """Detect a vanished peer that never sends FIN.
+
+    The session poll timeout only wakes an idle read. Keepalive is what releases
+    the instrument when the peer disappears without closing the TCP connection.
+    """
+    connection.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    if hasattr(socket, "SIO_KEEPALIVE_VALS"):
+        try:
+            connection.ioctl(
+                socket.SIO_KEEPALIVE_VALS,
+                (
+                    1,
+                    KEEPALIVE_IDLE_SECONDS * 1000,
+                    KEEPALIVE_INTERVAL_SECONDS * 1000,
+                ),
+            )
+        except OSError:
+            return
+    tcp = socket.IPPROTO_TCP
+    idle_option = getattr(socket, "TCP_KEEPIDLE", None)
+    if idle_option is None:
+        idle_option = getattr(socket, "TCP_KEEPALIVE", None)
+    options = (
+        (idle_option, KEEPALIVE_IDLE_SECONDS),
+        (getattr(socket, "TCP_KEEPINTVL", None), KEEPALIVE_INTERVAL_SECONDS),
+        (getattr(socket, "TCP_KEEPCNT", None), KEEPALIVE_PROBE_COUNT),
+    )
+    for option, value in options:
+        if option is None:
+            continue
+        try:
+            connection.setsockopt(tcp, option, value)
+        except OSError:
+            continue
+    user_timeout = getattr(socket, "TCP_USER_TIMEOUT", None)
+    if user_timeout is not None:
+        try:
+            connection.setsockopt(
+                tcp,
+                user_timeout,
+                (KEEPALIVE_IDLE_SECONDS + KEEPALIVE_INTERVAL_SECONDS * KEEPALIVE_PROBE_COUNT)
+                * 1000,
+            )
+        except OSError:
+            pass
+
+
 def _recv_exact(connection: socket.socket, size: int) -> bytes | None:
+    """Read exactly ``size`` bytes.
+
+    A poll timeout before any byte of this read is reported to the caller so an
+    idle session can keep serving. Once this read has bytes, later poll timeouts
+    wait rather than returning a short buffer.
+    """
+    if size == 0:
+        return b""
     result = bytearray()
     while len(result) < size:
-        chunk = connection.recv(size - len(result))
+        try:
+            chunk = connection.recv(size - len(result))
+        except socket.timeout:
+            if result:
+                continue
+            raise
         if not chunk:
             if result:
                 raise HiSLIPProtocolError("truncated HiSLIP message")
             return None
         result.extend(chunk)
     return bytes(result)
+
+
+def _recv_message_remainder(connection: socket.socket, size: int) -> bytes:
+    """Finish a message whose header has already been consumed.
+
+    Poll timeouts must not drop that header. Waiting ends when the payload
+    arrives, the peer closes, or the socket is closed because the server stopped.
+    """
+    while True:
+        try:
+            payload = _recv_exact(connection, size)
+        except socket.timeout:
+            continue
+        if payload is None:
+            raise HiSLIPProtocolError("truncated HiSLIP payload")
+        return payload
 
 
 def receive_message(
@@ -107,14 +189,33 @@ def receive_message(
         raise HiSLIPProtocolError(
             f"HiSLIP payload exceeds {maximum} bytes", code=ERROR_MESSAGE_TOO_LARGE
         )
-    payload = _recv_exact(connection, payload_length)
-    if payload is None and payload_length:
-        raise HiSLIPProtocolError("truncated HiSLIP payload")
-    return HiSLIPMessage(message_type, control_code, parameter, payload or b"")
+    payload = _recv_message_remainder(connection, payload_length)
+    return HiSLIPMessage(message_type, control_code, parameter, payload)
 
 
 def send_message(connection: socket.socket, message: HiSLIPMessage) -> None:
-    connection.sendall(message.encode())
+    """Send one message using the send timeout, not the idle-receive poll timeout.
+
+    A slow reader can take longer than the poll interval. Closing the socket
+    still unblocks the send so shutdown does not wait for that timeout.
+    """
+    pending = memoryview(message.encode())
+    previous = connection.gettimeout()
+    try:
+        connection.settimeout(SESSION_SEND_TIMEOUT)
+        while pending:
+            try:
+                sent = connection.send(pending)
+            except socket.timeout:
+                continue
+            if sent <= 0:
+                raise ConnectionError("HiSLIP send made no progress")
+            pending = pending[sent:]
+    finally:
+        try:
+            connection.settimeout(previous)
+        except OSError:
+            pass
 
 
 @dataclass
@@ -148,14 +249,22 @@ class HiSLIPServer:
         discovery_hostname: str | None = None,
         discovery_service_name: str | None = None,
         discovery_interfaces=None,
+        session_poll_timeout: float = SESSION_POLL_TIMEOUT,
     ) -> None:
         if max_message_size < HEADER.size:
             raise ValueError("max_message_size must be at least 16 bytes")
+        if (
+            isinstance(session_poll_timeout, bool)
+            or not isinstance(session_poll_timeout, (int, float))
+            or session_poll_timeout <= 0
+        ):
+            raise ValueError("session_poll_timeout must be a positive number")
         self.instrument = instrument
         self.host = host
         self.port = port
         self.subaddress = subaddress
         self.max_message_size = max_message_size
+        self.session_poll_timeout = float(session_poll_timeout)
         self.backlog = backlog
         self.advertise = advertise
         self.discovery_hostname = discovery_hostname
@@ -168,6 +277,7 @@ class HiSLIPServer:
         self._session: _Session | None = None
         self._session_ids = count(1)
         self._lock = threading.RLock()
+        self._instrument_lock = threading.RLock()
         self._client_threads: set[threading.Thread] = set()
         self._srq_thread: threading.Thread | None = None
         self._srq_asserted = False
@@ -248,6 +358,7 @@ class HiSLIPServer:
             except (OSError, AttributeError):
                 break
             connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            enable_tcp_keepalive(connection)
             connection.settimeout(5)
             thread = threading.Thread(target=self._negotiate, args=(connection,), daemon=True)
             with self._lock:
@@ -313,7 +424,8 @@ class HiSLIPServer:
             if not self._control_held:
                 self._control_lock.acquire()
                 self._control_held = True
-        self.instrument.visa_device_clear()
+        with self._instrument_lock:
+            self.instrument.visa_device_clear()
         self._srq_asserted = False
         self._srq_pending_since = None
         send_message(
@@ -323,7 +435,7 @@ class HiSLIPServer:
                 parameter=(PROTOCOL_VERSION << 16) | identifier,
             ),
         )
-        connection.settimeout(None)
+        connection.settimeout(self.session_poll_timeout)
         return session
 
     def _async_initialize(
@@ -348,12 +460,15 @@ class HiSLIPServer:
                 parameter=int.from_bytes(b"SCPI", "big"),
             ),
         )
-        connection.settimeout(None)
+        connection.settimeout(self.session_poll_timeout)
         return session
 
     def _serve_sync(self, session: _Session) -> None:
         while self.running and not session.closed:
-            message = receive_message(session.sync, maximum=session.max_message_size)
+            try:
+                message = receive_message(session.sync, maximum=session.max_message_size)
+            except socket.timeout:
+                continue
             if message is None:
                 break
             if not session.ready.is_set():
@@ -371,7 +486,8 @@ class HiSLIPServer:
                 if message.control_code not in (0, 1):
                     self._error(session.sync, ERROR_UNRECOGNIZED_CONTROL, "invalid trigger control")
                 else:
-                    self.instrument.acquisition.bus_trigger()
+                    with self._instrument_lock:
+                        self.instrument.acquisition.bus_trigger()
             elif message.message_type == DEVICE_CLEAR_COMPLETE:
                 with session.state_lock:
                     session.clearing = False
@@ -398,8 +514,9 @@ class HiSLIPServer:
             command = bytes(session.input_buffer)
             session.input_buffer.clear()
         command = normalize_program_message(command)
-        self.instrument.queue_command_response(command, termination=b"\n")
-        response = self.instrument.read_output()
+        with self._instrument_lock:
+            self.instrument.queue_command_response(command, termination=b"\n")
+            response = self.instrument.read_output()
         if response:
             send_message(
                 session.sync,
@@ -409,7 +526,10 @@ class HiSLIPServer:
     def _serve_async(self, session: _Session) -> None:
         connection = session.async_socket
         while self.running and not session.closed and connection is not None:
-            message = receive_message(connection, maximum=session.max_message_size)
+            try:
+                message = receive_message(connection, maximum=session.max_message_size)
+            except socket.timeout:
+                continue
             if message is None:
                 break
             if message.message_type == ASYNC_MAX_MSG_SIZE:
@@ -430,18 +550,22 @@ class HiSLIPServer:
                 with session.state_lock:
                     session.clearing = True
                     session.input_buffer.clear()
-                self.instrument.visa_device_clear()
+                with self._instrument_lock:
+                    self.instrument.visa_device_clear()
                 self._async_send(session, HiSLIPMessage(ASYNC_DEVICE_CLEAR_ACKNOWLEDGE))
             elif message.message_type == ASYNC_STATUS_QUERY:
+                with self._instrument_lock:
+                    status_byte = self.instrument.status.status_byte
+                    requesting = self.instrument.status.requesting_service
                 with self._lock:
-                    if self.instrument.status.requesting_service:
+                    if requesting:
                         self._srq_asserted = True
                         self._srq_pending_since = None
                 self._async_send(
                     session,
                     HiSLIPMessage(
                         ASYNC_STATUS_RESPONSE,
-                        control_code=self.instrument.status.status_byte,
+                        control_code=status_byte,
                     ),
                 )
             elif message.message_type == ASYNC_LOCK:
@@ -481,7 +605,10 @@ class HiSLIPServer:
 
     def _monitor_srq(self) -> None:
         while self.running:
-            requesting = self.instrument.status.requesting_service
+            with self._instrument_lock:
+                requesting = self.instrument.status.requesting_service
+                status_byte = self.instrument.status.status_byte
+            pending: tuple[_Session, socket.socket, HiSLIPMessage] | None = None
             with self._lock:
                 session = self._session
                 now = time.monotonic()
@@ -491,17 +618,28 @@ class HiSLIPServer:
                     elif now - self._srq_pending_since >= 0.05:
                         self._srq_asserted = True
                         self._srq_pending_since = None
-                        if session is not None and session.ready.is_set() and not session.closed:
-                            self._async_send(
+                        connection = None if session is None else session.async_socket
+                        if (
+                            session is not None
+                            and connection is not None
+                            and session.ready.is_set()
+                            and not session.closed
+                        ):
+                            pending = (
                                 session,
+                                connection,
                                 HiSLIPMessage(
                                     ASYNC_SERVICE_REQUEST,
-                                    control_code=self.instrument.status.status_byte,
+                                    control_code=status_byte,
                                 ),
                             )
                 elif not requesting:
                     self._srq_asserted = False
                     self._srq_pending_since = None
+            if pending is not None:
+                session, connection, message = pending
+                with session.async_send_lock:
+                    self._safe_send(connection, message)
             time.sleep(0.01)
 
     def _async_send(self, session: _Session, message: HiSLIPMessage) -> None:
@@ -532,7 +670,8 @@ class HiSLIPServer:
                 connection.close()
             except OSError:
                 pass
-        self.instrument.status.set_output_queue_count(0)
+        with self._instrument_lock:
+            self.instrument.status.set_output_queue_count(0)
 
     @staticmethod
     def _safe_send(connection: socket.socket, message: HiSLIPMessage) -> None:

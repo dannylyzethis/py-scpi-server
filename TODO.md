@@ -6,12 +6,14 @@ stale.
 
 ## Current initiative
 
-Repository cleanup and modularization is tracked by epic `scpi-38a`. Its children cover repository
-truth, instrument/configuration extraction, runtime and CLI extraction, an offline lifecycle-safe
-dashboard, CSV parser correctness, CI consolidation, example organization, generated catalog data,
-formatting, and eventual removal of the transitional compatibility facade.
+The modular layout, consolidated CI, raw/VXI-11/HiSLIP transports, and asynchronous SRQ delivery are
+already in the tree. Instrument behavior lives in `instrument.py`, configuration loading in
+`configuration.py`, process lifecycle in `cli.py` and `runtime.py`, and command behavior in the
+`scpi` package. The transitional `emulator.py` facade is gone. CSV compatibility preserves parameter
+case and quote-safe program-message boundaries. CI's `push` trigger is limited to `main` and version
+tags, while `pull_request` covers review runs.
 
-Use these commands for the live view:
+Beads remains the live backlog for work that is still open. Use these commands for that view:
 
 ```powershell
 bd show scpi-38a

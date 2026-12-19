@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import base64
 import gzip
+import io
 import json
 import struct
+import zlib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -21,19 +23,26 @@ from .model import (
 )
 
 BINARY_MAGIC = b"SCPI-SCENARIO\x00\x01"
+MAX_SCENARIO_CONTAINER_BYTES = 4 * 1024 * 1024
+MAX_SCENARIO_DOCUMENT_BYTES = 8 * 1024 * 1024
+MAX_SCENARIO_DEPTH = 32
 
 
 def load_scenario(path: str | Path) -> ScenarioDefinition:
     """Load JSON or the versioned compressed binary container from a file."""
-    return load_scenario_bytes(Path(path).read_bytes())
+    source = Path(path)
+    if source.stat().st_size > MAX_SCENARIO_CONTAINER_BYTES:
+        raise ScenarioFormatError(f"scenario input exceeds {MAX_SCENARIO_CONTAINER_BYTES} bytes")
+    return load_scenario_bytes(source.read_bytes())
 
 
 def load_scenario_bytes(data: bytes) -> ScenarioDefinition:
+    if len(data) > MAX_SCENARIO_CONTAINER_BYTES:
+        raise ScenarioFormatError(f"scenario input exceeds {MAX_SCENARIO_CONTAINER_BYTES} bytes")
     if data.startswith(BINARY_MAGIC):
-        try:
-            data = gzip.decompress(data[len(BINARY_MAGIC) :])
-        except (gzip.BadGzipFile, EOFError, OSError) as error:
-            raise ScenarioFormatError(f"invalid binary scenario container: {error}") from error
+        data = _decompress_bounded(data[len(BINARY_MAGIC) :], MAX_SCENARIO_DOCUMENT_BYTES)
+    if len(data) > MAX_SCENARIO_DOCUMENT_BYTES:
+        raise ScenarioFormatError(f"scenario document exceeds {MAX_SCENARIO_DOCUMENT_BYTES} bytes")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -44,11 +53,66 @@ def load_scenario_bytes(data: bytes) -> ScenarioDefinition:
 
 
 def loads_scenario(text: str) -> ScenarioDefinition:
+    if not isinstance(text, str):
+        raise ScenarioFormatError("scenario JSON must be text")
+    encoded = text.encode("utf-8")
+    if len(encoded) > MAX_SCENARIO_DOCUMENT_BYTES:
+        raise ScenarioFormatError(f"scenario document exceeds {MAX_SCENARIO_DOCUMENT_BYTES} bytes")
+    _reject_excessive_nesting(text, MAX_SCENARIO_DEPTH)
     try:
         raw = json.loads(text)
+    except RecursionError as error:
+        raise ScenarioFormatError(
+            f"scenario nesting exceeds {MAX_SCENARIO_DEPTH} levels"
+        ) from error
     except (TypeError, json.JSONDecodeError) as error:
         raise ScenarioFormatError(f"invalid scenario JSON: {error}") from error
     return _parse_definition(raw)
+
+
+def _decompress_bounded(payload: bytes, maximum: int) -> bytes:
+    if len(payload) > maximum:
+        raise ScenarioFormatError(f"compressed scenario exceeds {maximum} bytes")
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(payload)) as handle:
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = handle.read(64 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > maximum:
+                    raise ScenarioFormatError(f"decompressed scenario exceeds {maximum} bytes")
+                chunks.append(chunk)
+    except ScenarioFormatError:
+        raise
+    except (gzip.BadGzipFile, EOFError, OSError, zlib.error) as error:
+        raise ScenarioFormatError(f"invalid binary scenario container: {error}") from error
+    return b"".join(chunks)
+
+
+def _reject_excessive_nesting(text: str, maximum: int) -> None:
+    depth = 0
+    in_string = False
+    escape = False
+    for character in text:
+        if in_string:
+            if escape:
+                escape = False
+            elif character == "\\":
+                escape = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in "{[":
+            depth += 1
+            if depth > maximum:
+                raise ScenarioFormatError(f"scenario nesting exceeds {maximum} levels")
+        elif character in "}]":
+            depth = max(0, depth - 1)
 
 
 def dumps_scenario(definition: ScenarioDefinition, *, indent: int | None = 2) -> str:

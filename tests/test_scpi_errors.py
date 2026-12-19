@@ -129,6 +129,19 @@ def test_invalid_capacity_is_rejected(capacity: int) -> None:
         ErrorQueue(capacity)
 
 
+def test_oversized_error_details_are_capped() -> None:
+    detail = "payload " + ("X" * 4000)
+    record = standard_error(-113, detail)
+
+    assert record.message.startswith("Undefined header; payload ")
+    assert record.message.endswith("...")
+    assert len(record.message) < 400
+    queue = ErrorQueue()
+    queued = queue.push(SCPICommandError(-200, "Execution error; " + ("Y" * 4000)))
+    assert queued.message.endswith("...")
+    assert len(queue.next_response()) < 500
+
+
 @pytest.mark.parametrize("code", [1, -99, -500])
 def test_nonstandard_error_ranges_require_explicit_records(code: int) -> None:
     with pytest.raises(ValueError, match="outside"):

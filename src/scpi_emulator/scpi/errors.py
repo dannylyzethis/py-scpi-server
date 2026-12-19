@@ -75,6 +75,15 @@ class SCPIErrorRecord:
 
 NO_ERROR = SCPIErrorRecord(0, _STANDARD_MESSAGES[0], ErrorCategory.DEVICE)
 QUEUE_OVERFLOW = SCPIErrorRecord(-350, _STANDARD_MESSAGES[-350], ErrorCategory.DEVICE)
+MAX_ERROR_DETAIL_LENGTH = 240
+
+
+def _limit_error_text(text: str, limit: int = MAX_ERROR_DETAIL_LENGTH) -> str:
+    """Keep one error string from retaining an arbitrarily large client payload."""
+    collapsed = text.replace("\r", " ").replace("\n", " ")
+    if len(collapsed) <= limit:
+        return collapsed
+    return collapsed[: limit - 3] + "..."
 
 
 def classify_error(code: int) -> ErrorCategory:
@@ -108,8 +117,8 @@ def standard_error(code: int, detail: str | None = None) -> SCPIErrorRecord:
             }[category]
         ]
     if detail:
-        message = f"{message}; {detail}"
-    return SCPIErrorRecord(code, message, category)
+        message = f"{message}; {_limit_error_text(detail)}"
+    return SCPIErrorRecord(code, _limit_error_text(message, MAX_ERROR_DETAIL_LENGTH + 80), category)
 
 
 class ErrorQueue:
@@ -221,5 +230,9 @@ class ErrorQueue:
         if isinstance(error, SCPICommandError):
             if message is not None:
                 raise TypeError("message cannot accompany an SCPICommandError")
-            return SCPIErrorRecord(error.code, error.message, classify_error(error.code))
+            return SCPIErrorRecord(
+                error.code,
+                _limit_error_text(error.message, MAX_ERROR_DETAIL_LENGTH + 80),
+                classify_error(error.code),
+            )
         return standard_error(error, message)

@@ -6,6 +6,8 @@ import ipaddress
 import socket
 from dataclasses import dataclass
 
+from .vxi11_transport import format_vxi11_visa_resource
+
 HISLIP_SERVICE_TYPE = "_hislip._tcp.local."
 VXI11_SERVICE_TYPE = "_vxi-11._tcp.local."
 
@@ -36,9 +38,8 @@ def build_lxi_service_records(
     """Build the records shared by zeroconf advertising and deterministic tests."""
     if hislip_port is None and vxi11_port is None:
         raise ValueError("at least one discovery transport port is required")
-    identity = str(instrument.process_command("*IDN?")).split(",", 3)
-    identity.extend([""] * (4 - len(identity)))
-    manufacturer, model, serial, firmware = (part.strip() for part in identity[:4])
+    identity = _identity_fields(instrument)
+    manufacturer, model, serial, firmware = identity
     properties = {
         "txtvers": "1",
         "Manufacturer": manufacturer,
@@ -67,14 +68,15 @@ def build_lxi_service_records(
         )
     if vxi11_port is not None:
         vxi11_properties = dict(properties)
-        vxi11_properties["VisaAddress"] = f"TCPIP::{advertised_hostname}::inst0::INSTR"
+        vxi11_port = _port(vxi11_port)
+        vxi11_properties["VisaAddress"] = format_vxi11_visa_resource(advertised_hostname)
         records.append(
             LXIServiceRecord(
                 VXI11_SERVICE_TYPE,
                 f"{instance}.{VXI11_SERVICE_TYPE}",
                 advertised_hostname,
                 resolved.packed,
-                _port(vxi11_port),
+                vxi11_port,
                 vxi11_properties,
             )
         )
@@ -155,6 +157,19 @@ class LXIDiscoveryAdvertiser:
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.stop()
+
+
+def _identity_fields(instrument) -> tuple[str, str, str, str]:
+    """Split ``*IDN?`` into TXT fields, rejecting values that would shift columns."""
+    raw = str(instrument.process_command("*IDN?")).strip()
+    if any(character in raw for character in "\r\n"):
+        raise ValueError("*IDN? fields cannot contain line breaks")
+    fields = tuple(part.strip() for part in raw.split(","))
+    if len(fields) == 1:
+        return fields[0], "", "", ""
+    if len(fields) != 4 or any(not field for field in fields):
+        raise ValueError("*IDN? must contain exactly four fields without commas or line breaks")
+    return fields
 
 
 def _hostname(value: str) -> str:

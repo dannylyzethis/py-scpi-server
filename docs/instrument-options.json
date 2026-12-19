@@ -15,7 +15,7 @@
         },
         {
           "name": "vxi-11",
-          "resource_template": "TCPIP::{host}::INSTR",
+          "resource_template": "TCPIP::{host}::inst0::INSTR",
           "support": "implemented"
         },
         {
@@ -59,7 +59,7 @@
         },
         {
           "name": "vxi-11",
-          "resource_template": "TCPIP::{host}::INSTR",
+          "resource_template": "TCPIP::{host}::inst0::INSTR",
           "support": "implemented"
         },
         {
@@ -130,7 +130,7 @@
         },
         {
           "name": "vxi-11",
-          "resource_template": "TCPIP::{host}::INSTR",
+          "resource_template": "TCPIP::{host}::inst0::INSTR",
           "support": "implemented"
         },
         {
