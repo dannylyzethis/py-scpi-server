@@ -1,14 +1,19 @@
 # Changelog
 
-- Development builds report `4.2.0.dev0` to distinguish them from the 4.1.0 release.
-- HiSLIP and VXI-11 close connections with incomplete frames after 30 seconds by default.
-
 All notable changes to the SCPI Equipment Emulator project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [4.2.0] - 2026-12-20
+
+- Expanded the VNA command set and added automated checks for 461 in-scope core command forms on both VNA profiles.
+- Named VNA state files now retain source and compression power while preserving live sweep settings.
+- Fixed dashboard command history and scenario file selection across refreshes. Routine HTTP access logs are quiet by default.
+- Improved binary message handling and session recovery. HiSLIP and VXI-11 now allow 30 seconds by default to complete a frame once its first byte arrives.
+- Added a mixed DMM, power supply and VNA recovery example in `examples/recovery-bench.json`.
 
 ## [4.1.0] - 2026-10-07
 
