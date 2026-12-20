@@ -1,5 +1,10 @@
 # HiSLIP transport and LXI discovery
 
+Once the first byte arrives, the client has 30 seconds to finish the HiSLIP header and
+payload. A partial frame that exceeds this limit closes the session and releases the
+instrument. Idle time between frames does not count. For slower transfers, pass a
+positive number of seconds as `HiSLIPServer(..., frame_timeout=60)`.
+
 The emulator implements the interoperable HiSLIP 1.0 subset used by ordinary VISA clients. HiSLIP
 is only a LAN transport: every received SCPI program message is executed by the same instrument,
 status, operation, acquisition, and scenario systems used by raw TCP and VXI-11.

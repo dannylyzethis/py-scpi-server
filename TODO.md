@@ -16,10 +16,10 @@ tags, while `pull_request` covers review runs.
 Beads remains the live backlog for work that is still open. Use these commands for that view:
 
 ```powershell
-bd show scpi-38a
+bd show scpi-67f
 bd ready
 bd blocked
-bd graph scpi-38a
+bd graph scpi-67f
 ```
 
 ## Product destination

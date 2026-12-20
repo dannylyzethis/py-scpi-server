@@ -69,6 +69,7 @@ def _verify_wheel(wheel: Path, environment: Path) -> None:
     run("--help", executable=cli)
     for bench in (
         "examples/virtual-bench.json",
+        "examples/recovery-bench.json",
         "examples/generic-vna-bench.json",
         "examples/csv/mixed/mixed-bench.json",
     ):

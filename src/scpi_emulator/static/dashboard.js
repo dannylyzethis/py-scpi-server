@@ -32,15 +32,50 @@ const csrfToken = document.body.dataset.csrfToken;
         }
         function bindInstrumentControls() {
             document.querySelectorAll('.instrument-card').forEach(card=>{ const index=Number(card.dataset.instrumentIndex),instrument=currentInstruments[index],feedback=card.querySelector('.action-feedback'); const run=async(url,body={},method='POST')=>{ feedback.classList.remove('error'); feedback.textContent='Applying…'; try{ await apiJson(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); feedback.textContent='Applied'; await refreshStatus(); }catch(error){ feedback.classList.add('error'); feedback.textContent=error.message; } };
-                card.querySelector('.scenario-load').addEventListener('click',async()=>{ const file=card.querySelector('.scenario-file').files[0]; if(!file){feedback.classList.add('error');feedback.textContent='Choose a scenario JSON file.';return;} try{const scenario=JSON.parse(await file.text());await run(`/api/scenario/${encodeURIComponent(instrument.id)}`,{scenario,start:card.querySelector('.scenario-start').checked},'PUT');}catch(error){feedback.classList.add('error');feedback.textContent=`Invalid scenario JSON: ${error.message}`;} });
+                card.querySelector('.scenario-load').addEventListener('click', async () => {
+                    const input = card.querySelector('.scenario-file');
+                    const file = input.files[0];
+                    const start = card.querySelector('.scenario-start').checked;
+                    if (!file) {
+                        feedback.classList.add('error');
+                        feedback.textContent = 'Choose a scenario JSON file.';
+                        return;
+                    }
+                    try {
+                        const scenario = JSON.parse(await file.text());
+                        await apiJson(`/api/scenario/${encodeURIComponent(instrument.id)}`, {
+                            method: 'PUT',
+                            headers: {'Content-Type':'application/json'},
+                            body: JSON.stringify({scenario, start})
+                        });
+                        if (input.files[0] === file) {
+                            input.value = '';
+                            feedback.classList.remove('error');
+                            feedback.textContent = 'Scenario loaded.';
+                        }
+                        await refreshStatus();
+                    } catch (error) {
+                        feedback.classList.add('error');
+                        feedback.textContent = error instanceof SyntaxError
+                            ? `Invalid scenario JSON: ${error.message}` : error.message;
+                    }
+                });
                 card.querySelectorAll('.scenario-action').forEach(button=>button.addEventListener('click',()=>run(`/api/scenario/${encodeURIComponent(instrument.id)}/${button.dataset.action}`)));
                 card.querySelector('.noise-apply').addEventListener('click',()=>run(`/api/scenario/${encodeURIComponent(instrument.id)}/noise`,{stream:card.querySelector('.noise-stream').value,amplitude:Number(card.querySelector('.noise-amplitude').value)}));
                 card.querySelector('.fault-inject').addEventListener('click',()=>run(`/api/scenario/${encodeURIComponent(instrument.id)}/fault`,{code:Number(card.querySelector('.fault-code').value),message:card.querySelector('.fault-message').value.trim()||null}));
                 card.querySelector('.restart-instrument').addEventListener('click',()=>run(`/api/restart/${encodeURIComponent(instrument.id)}`)); });
         }
         function updateInstrumentSelect(instruments) { const select=document.getElementById('instrument-select'),selected=select.value; select.replaceChildren(new Option('Select instrument','')); instruments.forEach(inst=>select.add(new Option(`${inst.name} · ${inst.port}`,inst.id))); if(instruments.some(inst=>inst.id===selected)) select.value=selected; }
-        function captureInstrumentUi() { const saved={}; document.querySelectorAll('.instrument-card').forEach(card=>{ saved[card.dataset.instrumentId]={details:Array.from(card.querySelectorAll('details')).map(item=>item.open),noiseStream:card.querySelector('.noise-stream')?.value||'',noiseAmplitude:card.querySelector('.noise-amplitude')?.value||'0',faultCode:card.querySelector('.fault-code')?.value||'-300',faultMessage:card.querySelector('.fault-message')?.value||''}; }); return saved; }
-        function restoreInstrumentUi(saved) { document.querySelectorAll('.instrument-card').forEach(card=>{ const state=saved[card.dataset.instrumentId]; if(!state)return; card.querySelectorAll('details').forEach((item,index)=>{item.open=Boolean(state.details[index]);}); const noiseStream=card.querySelector('.noise-stream'),noiseAmplitude=card.querySelector('.noise-amplitude'),faultCode=card.querySelector('.fault-code'),faultMessage=card.querySelector('.fault-message'); if(noiseStream&&Array.from(noiseStream.options).some(option=>option.value===state.noiseStream))noiseStream.value=state.noiseStream;if(noiseAmplitude)noiseAmplitude.value=state.noiseAmplitude;if(faultCode)faultCode.value=state.faultCode;if(faultMessage)faultMessage.value=state.faultMessage; }); }
+        function captureInstrumentUi() { const saved=Object.create(null); document.querySelectorAll('.instrument-card').forEach(card=>{ saved[card.dataset.instrumentId]={
+            fileInput: card.querySelector('.scenario-file'),
+            startImmediately: card.querySelector('.scenario-start').checked,
+            feedback: card.querySelector('.action-feedback'),
+            details:Array.from(card.querySelectorAll('details')).map(item=>item.open),noiseStream:card.querySelector('.noise-stream')?.value||'',noiseAmplitude:card.querySelector('.noise-amplitude')?.value||'0',faultCode:card.querySelector('.fault-code')?.value||'-300',faultMessage:card.querySelector('.fault-message')?.value||''}; }); return saved; }
+        function restoreInstrumentUi(saved) { document.querySelectorAll('.instrument-card').forEach(card=>{ const state=saved[card.dataset.instrumentId]; if(!state)return;
+            card.querySelector('.scenario-file').replaceWith(state.fileInput);
+            card.querySelector('.scenario-start').checked = state.startImmediately;
+            card.querySelector('.action-feedback').replaceWith(state.feedback);
+            card.querySelectorAll('details').forEach((item,index)=>{item.open=Boolean(state.details[index]);}); const noiseStream=card.querySelector('.noise-stream'),noiseAmplitude=card.querySelector('.noise-amplitude'),faultCode=card.querySelector('.fault-code'),faultMessage=card.querySelector('.fault-message'); if(noiseStream&&Array.from(noiseStream.options).some(option=>option.value===state.noiseStream))noiseStream.value=state.noiseStream;if(noiseAmplitude)noiseAmplitude.value=state.noiseAmplitude;if(faultCode)faultCode.value=state.faultCode;if(faultMessage)faultMessage.value=state.faultMessage; }); }
         function renderCommandStream(commands) {
             const panel=document.getElementById('commands'),previousScrollTop=panel.scrollTop;
             const followNewest=panel.scrollHeight-panel.scrollTop-panel.clientHeight<24;
@@ -50,7 +85,7 @@ const csrfToken = document.body.dataset.csrfToken;
             panel.replaceChildren(fragment);
             if(followNewest)panel.scrollTop=panel.scrollHeight;else panel.scrollTop=previousScrollTop;
         }
-        function updateStatus(statusData,commandsData) { const saved=captureInstrumentUi(); currentInstruments=statusData.instruments; document.getElementById('metric-running').textContent=`${statusData.system.running_servers} / ${statusData.system.total_instruments}`; document.getElementById('metric-commands').textContent=statusData.stats.total_commands.toLocaleString(); document.getElementById('metric-rate').textContent=statusData.stats.commands_per_minute.toFixed(1); document.getElementById('metric-errors').textContent=statusData.stats.errors.toLocaleString(); document.getElementById('last-updated').textContent=`Snapshot ${new Date(statusData.system.timestamp*1000).toLocaleTimeString()}`; document.getElementById('instruments').innerHTML=statusData.instruments.map((inst,index)=>renderInstrument(inst,index,commandsData)).join('')||'<div class="panel empty">No instruments are configured.</div>'; renderCommandStream(commandsData); updateInstrumentSelect(statusData.instruments); bindInstrumentControls(); restoreInstrumentUi(saved); }
+        function updateStatus(statusData,commandsData) { const saved=captureInstrumentUi(); currentInstruments=statusData.instruments; document.getElementById('metric-running').textContent=`${statusData.system.running_servers} / ${statusData.system.total_instruments}`; document.getElementById('metric-commands').textContent=statusData.stats.total_commands.toLocaleString(); document.getElementById('metric-rate').textContent=statusData.stats.commands_per_minute.toFixed(1); document.getElementById('metric-errors').textContent=statusData.stats.errors.toLocaleString(); document.getElementById('last-updated').textContent=`Snapshot ${new Date(statusData.system.timestamp*1000).toLocaleTimeString()}`; document.getElementById('instruments').innerHTML=statusData.instruments.map((inst,index)=>renderInstrument(inst,index,commandsData)).join('')||'<div class="panel empty">No instruments are configured.</div>'; renderCommandStream(commandsData); updateInstrumentSelect(statusData.instruments); restoreInstrumentUi(saved); bindInstrumentControls(); }
         async function refreshStatus() { if(refreshActive){refreshQueued=true;return;} refreshActive=true; try{ const [statusData,commandsData]=await Promise.all([apiJson('/api/status'),apiJson('/api/commands')]); updateStatus(statusData,commandsData); document.getElementById('connection-dot').classList.add('online'); document.getElementById('connection-label').textContent='Live'; }catch(error){ document.getElementById('connection-dot').classList.remove('online'); document.getElementById('connection-label').textContent=error.message; }finally{refreshActive=false;if(refreshQueued){refreshQueued=false;scheduleRefresh();}} }
         function scheduleRefresh() { if(refreshTimer!==null)return; refreshTimer=setTimeout(()=>{refreshTimer=null;refreshStatus();},75); }
         async function globalAction(url) { try{ await apiJson(url,{method:'POST'}); await refreshStatus(); }catch(error){ document.getElementById('connection-label').textContent=error.message; } }

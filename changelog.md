@@ -1,5 +1,8 @@
 # Changelog
 
+- Development builds report `4.2.0.dev0` to distinguish them from the 4.1.0 release.
+- HiSLIP and VXI-11 close connections with incomplete frames after 30 seconds by default.
+
 All notable changes to the SCPI Equipment Emulator project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

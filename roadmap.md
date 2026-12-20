@@ -52,6 +52,6 @@ status.
 
 ```powershell
 bd ready
-bd show scpi-38a
+bd show scpi-67f
 bd epic status
 ```

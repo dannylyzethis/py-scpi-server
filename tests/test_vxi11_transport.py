@@ -276,6 +276,40 @@ def test_opc_service_request_uses_interrupt_channel(running_vxi11) -> None:
         callback.stop()
 
 
+@pytest.mark.parametrize("partial", [b"\x80", struct.pack("!I", 0x80000004) + b"x", bytes(4)])
+def test_stalled_rpc_record_releases_link(partial):
+    server = VXI11Server(
+        SCPIInstrument("Deadline", "deadline"), portmapper_port=0, frame_timeout=0.15
+    )
+    assert server.start()
+    try:
+        with CoreChannel(server.host, server.port) as channel:
+            assert create_link(channel)[0] == VXI_SUCCESS
+            channel.client.sendall(partial)
+            assert channel.client.recv(1) == b""
+            wait_until(lambda: not server._links)
+        with CoreChannel(server.host, server.port) as fresh:
+            assert create_link(fresh)[0] == VXI_SUCCESS
+    finally:
+        server.stop()
+
+
+def test_rpc_fragments_share_one_absolute_deadline(monkeypatch):
+    from types import SimpleNamespace
+
+    from scpi_emulator import frame_reader
+
+    # The first marker starts the clock. Both payloads arrive promptly on
+    # their own, but the complete record takes longer than one second.
+    ticks = iter([0.0, 0.4, 0.8, 1.2])
+    monkeypatch.setattr(frame_reader, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    client, server = socket.socketpair()
+    with client, server:
+        client.sendall(struct.pack("!I", 1) + b"a" + struct.pack("!I", 0x80000001) + b"b")
+        with pytest.raises(ConnectionError, match="assembly timed out"):
+            receive_record(server, frame_timeout=1)
+
+
 def test_idle_core_connection_keeps_its_link_until_disconnect() -> None:
     instrument = SCPIInstrument("Idle VXI", "idle_vxi")
     server = VXI11Server(instrument, portmapper_port=0, client_poll_timeout=0.05)
