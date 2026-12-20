@@ -23,6 +23,32 @@ from scpi_emulator.hislip_transport import HiSLIPServer
 from scpi_emulator.vxi11_transport import VXI11Server
 
 
+def test_mixed_bench_fault_isolation_and_recovery():
+    bench = BenchComposer(build_driver_catalog(discover_plugins=False)).compose(
+        load_bench("examples/recovery-bench.json")
+    )
+    devices = {key: bench.instrument(key).instrument for key in ("meter", "supply", "vna")}
+    devices["supply"].process_command("VOLT 5")
+    devices["vna"].process_command("SENS:FREQ:STAR 1GHz")
+    for device in devices.values():
+        device.process_command("*CLS;*ESE 8;*SRE 32")
+    for target in devices.values():
+        target.scenario_control.inject_fault(-300, "DUT disconnected")
+        for device in devices.values():
+            assert int(device.process_command("*STB?")) & 96 == (96 if device is target else 0)
+            if device is not target:
+                assert device.process_command("SYST:ERR?").startswith("0,")
+        assert target.process_command("SYST:ERR?").startswith("-300,")
+        assert int(target.process_command("*ESR?")) & 8
+        target.process_command("*CLS")
+        assert target.process_command("*STB?") == "0"
+        assert target.process_command("*ESE?") == "8"
+        assert target.process_command("*SRE?") == "32"
+        assert target.process_command("*OPC?") == "1"
+        assert float(devices["supply"].process_command("VOLT?")) == 5
+        assert float(devices["vna"].process_command("SENS:FREQ:STAR?")) == 1e9
+
+
 def free_port() -> int:
     with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as sock:
         sock.bind(("127.0.0.1", 0))

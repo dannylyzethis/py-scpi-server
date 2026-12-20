@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "name": "mixed-recovery",
+  "instruments": [
+    {
+      "id": "meter", "driver": "virtual-dmm", "model": "dmm",
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15025}
+    },
+    {
+      "id": "supply", "driver": "virtual-ps", "model": "ps-3-output",
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15026}
+    },
+    {
+      "id": "vna", "driver": "virtual-vna", "model": "vna-2-port",
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15027}
+    }
+  ]
+}

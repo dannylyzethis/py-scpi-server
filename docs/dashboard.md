@@ -52,6 +52,20 @@ Dashboard startup binds the HTTP listener before reporting success. Runtime shut
 stops the listener, joins its thread, and detaches instrument observers, which makes repeated
 start/stop cycles deterministic in tests and local tools.
 
+## Try a mixed bench recovery
+
+Run `scpi-emulator --bench examples/recovery-bench.json --start --web`.
+Choose `examples/scenarios/dmm-voltage.json` on the meter card. The selected file and
+**Start immediately** setting survive refreshes. Click **Load file** to apply it.
+The selection clears after a successful load. A failed load leaves it available for retry.
+
+Using the dashboard console, send `VOLT 5` to the supply and `SENS:FREQ:STAR 1GHz`
+to the VNA. Send `*CLS;*ESE 8;*SRE 32` to the meter, then inject fault `-300` on its
+card. Only the meter should request service. Read `SYST:ERR?` for the fault and
+`*ESR?` for bit 3, then send `*CLS` and check that `*STB?` returns zero.
+Verify `VOLT?` on the supply still reads 5 and `SENS:FREQ:STAR?` on the VNA still
+reads 1000000000. Repeat with the other cards as the fault target.
+
 ## Controls and invariants
 
 The command console is serialized with physical-style client sessions. It returns HTTP `409` when

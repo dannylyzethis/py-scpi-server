@@ -46,6 +46,7 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[all,dev]"
+      - run: node --test tests/dashboard-refresh.test.cjs
       - run: python tools/verify.py quality
 
   container:
