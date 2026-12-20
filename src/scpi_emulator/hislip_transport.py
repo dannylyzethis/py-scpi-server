@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass, field
 from itertools import count
 
+from .frame_reader import DEFAULT_FRAME_TIMEOUT, FrameReader, validate_frame_timeout
 from .scpi.parser import normalize_program_message
 
 HEADER = struct.Struct("!2sBBIQ")
@@ -135,7 +136,7 @@ def enable_tcp_keepalive(connection: socket.socket) -> None:
             pass
 
 
-def _recv_exact(connection: socket.socket, size: int) -> bytes | None:
+def _recv_exact(connection: FrameReader, size: int) -> bytes | None:
     """Read exactly ``size`` bytes.
 
     A poll timeout before any byte of this read is reported to the caller so an
@@ -160,7 +161,7 @@ def _recv_exact(connection: socket.socket, size: int) -> bytes | None:
     return bytes(result)
 
 
-def _recv_message_remainder(connection: socket.socket, size: int) -> bytes:
+def _recv_message_remainder(connection: FrameReader, size: int) -> bytes:
     """Finish a message whose header has already been consumed.
 
     Poll timeouts must not drop that header. Waiting ends when the payload
@@ -177,9 +178,13 @@ def _recv_message_remainder(connection: socket.socket, size: int) -> bytes:
 
 
 def receive_message(
-    connection: socket.socket, *, maximum: int = DEFAULT_MAX_MESSAGE_SIZE
+    connection: socket.socket,
+    *,
+    maximum: int = DEFAULT_MAX_MESSAGE_SIZE,
+    frame_timeout: float = DEFAULT_FRAME_TIMEOUT,
 ) -> HiSLIPMessage | None:
-    header = _recv_exact(connection, HEADER.size)
+    reader = FrameReader(connection, frame_timeout)
+    header = _recv_exact(reader, HEADER.size)
     if header is None:
         return None
     prologue, message_type, control_code, parameter, payload_length = HEADER.unpack(header)
@@ -189,7 +194,7 @@ def receive_message(
         raise HiSLIPProtocolError(
             f"HiSLIP payload exceeds {maximum} bytes", code=ERROR_MESSAGE_TOO_LARGE
         )
-    payload = _recv_message_remainder(connection, payload_length)
+    payload = _recv_message_remainder(reader, payload_length)
     return HiSLIPMessage(message_type, control_code, parameter, payload)
 
 
@@ -250,6 +255,7 @@ class HiSLIPServer:
         discovery_service_name: str | None = None,
         discovery_interfaces=None,
         session_poll_timeout: float = SESSION_POLL_TIMEOUT,
+        frame_timeout: float = DEFAULT_FRAME_TIMEOUT,
     ) -> None:
         if max_message_size < HEADER.size:
             raise ValueError("max_message_size must be at least 16 bytes")
@@ -264,6 +270,7 @@ class HiSLIPServer:
         self.port = port
         self.subaddress = subaddress
         self.max_message_size = max_message_size
+        self.frame_timeout = validate_frame_timeout(frame_timeout)
         self.session_poll_timeout = float(session_poll_timeout)
         self.backlog = backlog
         self.advertise = advertise
@@ -368,7 +375,9 @@ class HiSLIPServer:
     def _negotiate(self, connection: socket.socket) -> None:
         session: _Session | None = None
         try:
-            message = receive_message(connection, maximum=self.max_message_size)
+            message = receive_message(
+                connection, maximum=self.max_message_size, frame_timeout=self.frame_timeout
+            )
             if message is None:
                 return
             if message.message_type == INITIALIZE:
@@ -466,7 +475,9 @@ class HiSLIPServer:
     def _serve_sync(self, session: _Session) -> None:
         while self.running and not session.closed:
             try:
-                message = receive_message(session.sync, maximum=session.max_message_size)
+                message = receive_message(
+                    session.sync, maximum=session.max_message_size, frame_timeout=self.frame_timeout
+                )
             except socket.timeout:
                 continue
             if message is None:
@@ -527,7 +538,9 @@ class HiSLIPServer:
         connection = session.async_socket
         while self.running and not session.closed and connection is not None:
             try:
-                message = receive_message(connection, maximum=session.max_message_size)
+                message = receive_message(
+                    connection, maximum=session.max_message_size, frame_timeout=self.frame_timeout
+                )
             except socket.timeout:
                 continue
             if message is None:

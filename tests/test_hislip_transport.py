@@ -58,6 +58,26 @@ def running_hislip():
         server.stop()
 
 
+@pytest.mark.parametrize("partial", [b"H", HiSLIPMessage(DATA_END, payload=b"*IDN?").encode()[:-1]])
+def test_incomplete_frame_releases_session(partial):
+    server = HiSLIPServer(SCPIInstrument("Deadline", "deadline"), port=0, frame_timeout=0.15)
+    assert server.start()
+    try:
+        sync, asynchronous = open_channels(server)
+        with sync, asynchronous:
+            time.sleep(0.25)
+            send_message(sync, HiSLIPMessage(DATA_END, payload=b"*IDN?"))
+            assert receive_message(sync).payload
+            sync.sendall(partial)
+            assert sync.recv(1) == b""
+        sync, asynchronous = open_channels(server)
+        with sync, asynchronous:
+            send_message(sync, HiSLIPMessage(DATA_END, payload=b"*IDN?"))
+            assert receive_message(sync).payload
+    finally:
+        server.stop()
+
+
 def open_channels(server):
     sync = socket.create_connection((server.host, server.port), timeout=2)
     sync.settimeout(2)

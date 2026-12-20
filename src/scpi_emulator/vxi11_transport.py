@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass, field
 from itertools import count
 
+from .frame_reader import DEFAULT_FRAME_TIMEOUT, FrameReader, validate_frame_timeout
 from .scpi.parser import normalize_program_message
 
 PORTMAP_PROGRAM = 100000
@@ -145,7 +146,7 @@ class XdrWriter:
 
 
 def _recv_exact(
-    connection: socket.socket,
+    connection: FrameReader,
     size: int,
     *,
     resume_on_timeout: bool = False,
@@ -174,15 +175,17 @@ def receive_record(
     *,
     maximum: int = 32 * 1024 * 1024,
     resume_on_timeout: bool = False,
+    frame_timeout: float = DEFAULT_FRAME_TIMEOUT,
 ) -> bytes | None:
     """Read one ONC RPC record, joining every fragment until the last-fragment bit."""
+    reader = FrameReader(connection, frame_timeout)
     record = bytearray()
     while True:
         marker = _recv_exact(
-            connection,
+            reader,
             4,
             resume_on_timeout=resume_on_timeout,
-            allow_idle=not record,
+            allow_idle=reader.deadline is None,
         )
         if marker is None:
             if record:
@@ -192,7 +195,7 @@ def receive_record(
         length = value & 0x7FFFFFFF
         if len(record) + length > maximum:
             raise XdrError("RPC record exceeds input limit")
-        fragment = _recv_exact(connection, length, resume_on_timeout=resume_on_timeout)
+        fragment = _recv_exact(reader, length, resume_on_timeout=resume_on_timeout)
         if fragment is None:
             raise XdrError("truncated RPC record")
         record.extend(fragment)
@@ -217,6 +220,7 @@ class RpcTcpServer:
         port=0,
         on_disconnect=None,
         client_poll_timeout: float | None = None,
+        frame_timeout: float = DEFAULT_FRAME_TIMEOUT,
     ):
         self.program = program
         self.version = version
@@ -224,6 +228,7 @@ class RpcTcpServer:
         self.host = host
         self.port = port
         self.on_disconnect = on_disconnect
+        self.frame_timeout = validate_frame_timeout(frame_timeout)
         self.client_poll_timeout = client_poll_timeout
         self.socket: socket.socket | None = None
         self.running = False
@@ -277,7 +282,9 @@ class RpcTcpServer:
         try:
             while self.running:
                 try:
-                    record = receive_record(connection, resume_on_timeout=True)
+                    record = receive_record(
+                        connection, resume_on_timeout=True, frame_timeout=self.frame_timeout
+                    )
                 except RecordIdle:
                     continue
                 if record is None:
@@ -350,6 +357,7 @@ class VXI11Server:
         portmapper_port=STANDARD_PORTMAPPER_PORT,
         max_receive_size=1024 * 1024,
         client_poll_timeout: float | None = None,
+        frame_timeout: float = DEFAULT_FRAME_TIMEOUT,
     ) -> None:
         self.instrument = instrument
         self.host = host
@@ -374,6 +382,7 @@ class VXI11Server:
             port=core_port,
             on_disconnect=self._release_connection,
             client_poll_timeout=client_poll_timeout,
+            frame_timeout=frame_timeout,
         )
         self.async_server = RpcTcpServer(
             DEVICE_ASYNC_PROGRAM,
@@ -382,6 +391,7 @@ class VXI11Server:
             host=host,
             port=abort_port,
             client_poll_timeout=client_poll_timeout,
+            frame_timeout=frame_timeout,
         )
         self.portmapper = RpcTcpServer(
             PORTMAP_PROGRAM,
@@ -390,6 +400,7 @@ class VXI11Server:
             host=host,
             port=portmapper_port,
             client_poll_timeout=client_poll_timeout,
+            frame_timeout=frame_timeout,
         )
         self._srq_thread: threading.Thread | None = None
 

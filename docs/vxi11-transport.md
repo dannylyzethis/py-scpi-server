@@ -1,5 +1,10 @@
 # VXI-11 INSTR transport
 
+The default 30-second receive deadline starts with the first byte of each RPC record
+and covers all its fragments. Expiry closes that connection and releases its links.
+Idle connections can stay open between records. For slower transfers, pass a positive
+number of seconds as `VXI11Server(..., frame_timeout=60)`.
+
 The emulator implements the VXI-11 Revision 1.0 core and asynchronous RPC programs so ordinary VISA
 clients can use `TCPIP::<host>::INSTR` resources. Instrument command behavior remains in the shared
 SCPI core; VXI-11 is only a transport and bus-operation adapter.
