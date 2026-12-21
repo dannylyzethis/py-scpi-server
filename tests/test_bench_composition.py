@@ -1,5 +1,7 @@
 import json
 import socket
+import subprocess
+import sys
 from contextlib import closing
 
 import pytest
@@ -47,6 +49,44 @@ def test_mixed_bench_fault_isolation_and_recovery():
         assert target.process_command("*OPC?") == "1"
         assert float(devices["supply"].process_command("VOLT?")) == 5
         assert float(devices["vna"].process_command("SENS:FREQ:STAR?")) == 1e9
+
+
+def test_remote_ate_demo_reads_and_drains_injected_error():
+    pytest.importorskip("flask_socketio")
+    from pathlib import Path
+
+    example = Path("examples/remote_ate")
+    definition = json.loads((example / "bench.json").read_text(encoding="utf-8"))
+    port = free_port()
+    definition["instruments"][0]["resource"]["port"] = port
+    bench = BenchComposer(build_driver_catalog(discover_plugins=False)).compose(
+        loads_bench(json.dumps(definition))
+    )
+    with bench.start() as runtime:
+        assert runtime.start_web_dashboard(port=0, auth_token="demo-test")
+        api = f"http://127.0.0.1:{runtime.web_dashboard.port}/api"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(example / "ate_client.py"),
+                "--api",
+                api,
+                "--token",
+                "demo-test",
+                "--scpi-port",
+                str(port),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "DUT readings: [3.3, 3.1, 4.8]" in result.stdout
+        assert "Status byte after fault: 4" in result.stdout
+        assert (
+            'Injected error: -222,"Data out of range; simulated DUT overvoltage"' in result.stdout
+        )
+        assert not bench.instrument("dmm1").instrument.error_queue
 
 
 def free_port() -> int:

@@ -42,8 +42,22 @@ python examples/remote_ate/ate_client.py
 
 Add `--token "replace-with-a-secret"` when the host requires authentication. The client obtains an
 authenticated CSRF session token, uploads `dut-cycle.json`, starts it from its deterministic reset
-point, reads three DMM values through the SCPI socket, injects an overvoltage error, and inspects the
-player state.
+point, and reads 3.3, 3.1 and 4.8 V through the SCPI socket. For a remote bench, pass
+`--api http://HOST:18081/api`. The socket uses the same host and defaults to port 15025
+unless you supply `--scpi-port`.
+
+The 4.8 V sample does not generate a fault. The script closes the socket before explicitly
+injecting the error because the dashboard rejects mutations during an active session.
+It then sends SCPI queries through the dashboard command console. Opening another raw
+TCP session would clear the queue. Keep other clients disconnected during this demo.
+
+Expected output includes:
+
+```text
+DUT readings: [3.3, 3.1, 4.8]
+Status byte after fault: 4
+Injected error: -222,"Data out of range; simulated DUT overvoltage"
+```
 
 The failure is visible through normal instrument semantics: `*STB?` reports the error-queue summary
 and `SYST:ERR?` returns `-222`. Code using `*ESE`, `*SRE`, serial poll, or SRQ sees the same status
