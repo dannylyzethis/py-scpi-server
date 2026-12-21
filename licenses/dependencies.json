@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-18",
+  "reviewed_on": "2026-12-21",
   "policy": {
     "requirements": {
       "commercial_enterprise_use": true,
@@ -39,7 +39,7 @@
     "pyvisa": {"license": "MIT", "reviewed_version": "1.16.2", "scope": ["development-direct"]},
     "pyvisa-py": {"license": "MIT", "reviewed_version": "0.8.1", "scope": ["development-direct"]},
     "ruff": {"license": "MIT", "reviewed_versions": ["0.16.4", "0.16.5", "0.16.9", "0.16.10", "0.17.8"], "scope": ["development-direct"]},
-    "simple-websocket": {"license": "MIT", "reviewed_version": "1.1.0", "scope": ["web-transitive"]},
+    "simple-websocket": {"license": "MIT", "reviewed_versions": ["1.1.0", "1.2.1"], "scope": ["web-transitive"]},
     "typing-extensions": {"license": "PSF-2.0", "reviewed_version": "4.16.0", "scope": ["discovery-transitive"]},
     "tomli": {"license": "MIT", "reviewed_version": "2.4.1", "scope": ["development-transitive"], "python_version_conditional": true},
     "werkzeug": {"license": "BSD-3-Clause", "reviewed_versions": ["3.1.8", "3.1.9"], "scope": ["web-transitive"]},
