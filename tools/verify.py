@@ -72,6 +72,7 @@ def _verify_wheel(wheel: Path, environment: Path) -> None:
         "examples/recovery-bench.json",
         "examples/scope-a-bench.json",
         "examples/scope-b-bench.json",
+        "examples/connected-scope.json",
         "examples/generic-vna-bench.json",
         "examples/csv/mixed/mixed-bench.json",
     ):

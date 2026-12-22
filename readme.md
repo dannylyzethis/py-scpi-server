@@ -24,6 +24,9 @@ Dashboard state visibility and scenario/fault controls are documented in
 
 ## Current capabilities
 
+- [Connect a virtual signal generator to a scope](docs/oscilloscope.md#connect-a-signal-generator)
+  with the [two-instrument example](examples/connected-scope.json).
+
 - Experimental [Virtual Oscilloscopes](docs/oscilloscope.md) with two or four inputs,
   triggered acquisitions, measurements and ASCII or binary waveform transfers.
   Start with [Type A](examples/scope-a-bench.json) for `CURVE?` or

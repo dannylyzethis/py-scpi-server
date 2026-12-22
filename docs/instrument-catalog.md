@@ -15,11 +15,12 @@ driver. The published 4.2.0 ZIP only includes the CSV scope examples.
 This section is generated from the runtime driver descriptors. Do not edit it by hand; run
 `python tools/generate_catalog.py --write` after changing a descriptor.
 
-The built-in catalog contains 11 models across 4 drivers.
+The built-in catalog contains 12 models across 5 drivers.
 
 | Driver | Model | Class | Default reported model | Firmware | Maturity |
 |---|---|---|---|---|---|
 | `virtual-dmm` | `dmm` | DMM | `Virtual DMM` | `E.1.0` | `alpha` |
+| `virtual-generator` | `generator-1-output` | Signal Generator | `Virtual Signal Generator 1 Output` | `E.1.0` | `experimental` |
 | `virtual-ps` | `ps-1-output` | PSU | `Virtual PS 1 Output` | `E.1.0` | `alpha` |
 | `virtual-ps` | `ps-2-output` | PSU | `Virtual PS 2 Output` | `E.1.0` | `alpha` |
 | `virtual-ps` | `ps-3-output` | PSU | `Virtual PS 3 Output` | `E.1.0` | `alpha` |
@@ -50,6 +51,29 @@ Scenario inputs:
 | `scalar-reading` | `implemented` | Sequential voltage, current, resistance, capacitance, frequency, or period values. |
 
 #### `dmm` options
+
+Hardware features: none.
+
+Applications: none.
+
+Configuration fields: none.
+
+
+### `virtual-generator` — Virtual Signal Generator
+
+Driver version: `4.2.0`.
+
+Transports:
+
+| Name | Support | Resource template |
+|---|---|---|
+| `raw-socket` | `implemented` | `TCPIP::{host}::{port}::SOCKET` |
+
+Scenario inputs:
+
+None guaranteed by this driver descriptor.
+
+#### `generator-1-output` options
 
 Hardware features: none.
 
@@ -139,6 +163,8 @@ Configuration fields:
 | Field | Type | Default | Choices/range | Meaning |
 |---|---|---|---|---|
 | `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+| `ch1_source` | `string` | none | — | Bench signal generator ID connected to CH1. |
+| `ch2_source` | `string` | none | — | Bench signal generator ID connected to CH2. |
 
 #### `scope-a-4-channel` options
 
@@ -151,6 +177,10 @@ Configuration fields:
 | Field | Type | Default | Choices/range | Meaning |
 |---|---|---|---|---|
 | `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+| `ch1_source` | `string` | none | — | Bench signal generator ID connected to CH1. |
+| `ch2_source` | `string` | none | — | Bench signal generator ID connected to CH2. |
+| `ch3_source` | `string` | none | — | Bench signal generator ID connected to CH3. |
+| `ch4_source` | `string` | none | — | Bench signal generator ID connected to CH4. |
 
 #### `scope-b-2-channel` options
 
@@ -163,6 +193,8 @@ Configuration fields:
 | Field | Type | Default | Choices/range | Meaning |
 |---|---|---|---|---|
 | `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+| `ch1_source` | `string` | none | — | Bench signal generator ID connected to CH1. |
+| `ch2_source` | `string` | none | — | Bench signal generator ID connected to CH2. |
 
 #### `scope-b-4-channel` options
 
@@ -175,6 +207,10 @@ Configuration fields:
 | Field | Type | Default | Choices/range | Meaning |
 |---|---|---|---|---|
 | `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+| `ch1_source` | `string` | none | — | Bench signal generator ID connected to CH1. |
+| `ch2_source` | `string` | none | — | Bench signal generator ID connected to CH2. |
+| `ch3_source` | `string` | none | — | Bench signal generator ID connected to CH3. |
+| `ch4_source` | `string` | none | — | Bench signal generator ID connected to CH4. |
 
 ### `virtual-vna` — Virtual Vector Network Analyzer
 

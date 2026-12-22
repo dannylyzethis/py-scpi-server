@@ -47,6 +47,34 @@
       "command_coverage": []
     },
     {
+      "id": "virtual-generator",
+      "display_name": "Virtual Signal Generator",
+      "version": "4.2.0",
+      "maturity": "experimental",
+      "transports": [
+        {
+          "name": "raw-socket",
+          "resource_template": "TCPIP::{host}::{port}::SOCKET",
+          "support": "implemented"
+        }
+      ],
+      "scenario_inputs": [],
+      "models": [
+        {
+          "model": "generator-1-output",
+          "display_name": "Virtual Signal Generator 1 Output",
+          "instrument_class": "Signal Generator",
+          "firmware_snapshots": [
+            "E.1.0"
+          ],
+          "available_hardware_features": [],
+          "available_applications": [],
+          "configuration_fields": []
+        }
+      ],
+      "command_coverage": []
+    },
+    {
       "id": "virtual-ps",
       "display_name": "Virtual power supply",
       "version": "4.2.0",
@@ -165,6 +193,24 @@
               "choices": [],
               "minimum": 1,
               "maximum": null
+            },
+            {
+              "name": "ch1_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH1.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch2_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH2.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
             }
           ]
         },
@@ -185,6 +231,42 @@
               "default": 100000000,
               "choices": [],
               "minimum": 1,
+              "maximum": null
+            },
+            {
+              "name": "ch1_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH1.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch2_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH2.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch3_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH3.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch4_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH4.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
               "maximum": null
             }
           ]
@@ -207,6 +289,24 @@
               "choices": [],
               "minimum": 1,
               "maximum": null
+            },
+            {
+              "name": "ch1_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH1.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch2_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH2.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
             }
           ]
         },
@@ -227,6 +327,42 @@
               "default": 100000000,
               "choices": [],
               "minimum": 1,
+              "maximum": null
+            },
+            {
+              "name": "ch1_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH1.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch2_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH2.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch3_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH3.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
+              "maximum": null
+            },
+            {
+              "name": "ch4_source",
+              "value_type": "string",
+              "description": "Bench signal generator ID connected to CH4.",
+              "default": null,
+              "choices": [],
+              "minimum": null,
               "maximum": null
             }
           ]

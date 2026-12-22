@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "name": "connected-scope",
+  "instruments": [
+    {
+      "id": "scope",
+      "driver": "virtual-scope",
+      "model": "scope-b-2-channel",
+      "configuration": {"ch1_source": "gen"},
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15558}
+    },
+    {
+      "id": "gen",
+      "driver": "virtual-generator",
+      "model": "generator-1-output",
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15559}
+    }
+  ]
+}

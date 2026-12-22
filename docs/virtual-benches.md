@@ -4,6 +4,10 @@ A virtual bench file selects instrument drivers and models from the catalog, sup
 and application configuration, and assigns client resource addresses. The same versioned file can be
 loaded on a developer computer, a remote machine, or a CI worker.
 
+For a connected pair, see [generator and scope](../examples/connected-scope.json).
+Set `ch1_source` in the scope configuration to the generator's bench ID.
+Follow the [two-socket walkthrough](oscilloscope.md#connect-a-signal-generator).
+
 For the complete list of driver IDs, model IDs, configuration fields, defaults, hardware/add-on
 tokens, application-option tokens, and copyable instrument objects, start with the
 [Instrument catalog and bench configuration reference](instrument-catalog.md).

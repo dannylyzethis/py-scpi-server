@@ -137,6 +137,7 @@ class SCPIInstrument:
         scope_channels=None,
         scope_bandwidth=None,
         scope_family="A",
+        signal_generator=False,
     ):
         self.name = name
         self.id = instrument_id
@@ -148,7 +149,12 @@ class SCPIInstrument:
         self.data_format = DataFormat()
         self.output_queue = OutputQueue(self.status)
         self.scenario_control = ScenarioController(self)
-        model = None if scope_channels else detect_vna_model(str(name), str(instrument_id))
+        model = (
+            None
+            if scope_channels or signal_generator
+            else detect_vna_model(str(name), str(instrument_id))
+        )
+        self.generator = None
         self.scope = None
         self.vna_capabilities = vna_capabilities
         self.vna_measurements = None
@@ -273,6 +279,10 @@ class SCPIInstrument:
 
             self.scope = Scope(self.acquisition, scope_channels, scope_bandwidth)
             register_scope_commands(self.core_registry, self.scope, scope_family)
+        elif signal_generator:
+            from .scpi.generator import SignalGenerator
+
+            self.generator = SignalGenerator(self.core_registry, self.acquisition)
         elif _is_dmm(name, instrument_id):
             self.scalar_data = ScalarScenarioSystem(self.operation_manager)
             register_scalar_commands(self.core_registry, self.scalar_data)
@@ -338,6 +348,7 @@ class SCPIInstrument:
             self.vna_nport,
             self.scalar_data,
             self.power_supply,
+            self.generator,
             self.scope,
         ):
             if component is not None:
@@ -396,6 +407,7 @@ class SCPIInstrument:
             "operations": self.operation_manager.inspect(),
             "acquisition": self.acquisition.inspect(),
             "scope": self.scope.inspect() if self.scope else None,
+            "generator": self.generator.inspect() if self.generator else None,
             "scenario": self.scenario_control.inspect(),
             "measurements": (
                 self.vna_measurements.inspect() if self.vna_measurements is not None else None

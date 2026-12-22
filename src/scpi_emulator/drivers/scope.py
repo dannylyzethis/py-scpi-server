@@ -43,6 +43,14 @@ class ScopeDriver:
                         default=100_000_000,
                         minimum=1,
                     ),
+                    *(
+                        ConfigurationFieldDescriptor(
+                            f"ch{i}_source",
+                            ConfigurationFieldType.STRING,
+                            f"Bench signal generator ID connected to CH{i}.",
+                        )
+                        for i in range(1, count + 1)
+                    ),
                 ),
             )
             for key, (family, count) in PROFILES.items()
@@ -72,8 +80,8 @@ class ScopeDriver:
         model = self.descriptor.model(request.model)
         if request.firmware and request.firmware not in model.firmware_snapshots:
             raise CatalogError("Unsupported scope firmware")
-        if set(request.configuration) - {"bandwidth_hz"}:
-            raise CatalogError("Only bandwidth_hz is configurable for this scope")
+        if set(request.configuration) - {field.name for field in model.configuration_fields}:
+            raise CatalogError("Unknown scope configuration field")
         bandwidth = request.configuration.get("bandwidth_hz", model.configuration_fields[0].default)
         if type(bandwidth) is not int or bandwidth < 1:
             raise CatalogError("bandwidth_hz must be a positive integer")

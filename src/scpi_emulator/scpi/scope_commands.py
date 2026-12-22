@@ -192,6 +192,9 @@ def register_scope_commands(registry, scope, family):
             query(f"{prefix}:{key}", lambda inv, k=key: _preamble(scope)[k])
 
     acq = scope.acquisition
+    field("ACQuire:MODE", choice("SAMPle", "PEAKdetect", "HIRes", "AVERage"), "mode")
+    field("ACQuire:NUMAVg", integer(1, 1024), "average_count")
+    field("ACQuire:POINts", integer(2, 100000), "length")
     pair(
         "ACQuire:STOPAfter",
         choice("SEQuence", "RUNSTop", "STOP"),
@@ -233,10 +236,15 @@ def register_scope_commands(registry, scope, family):
         field(prefix + ":EDGE:SLOpe", choice("RISe", "FALL"), "slope")
         field(prefix + ":LEVel", number(-1000, 1000, "V"), "level")
     field("MEASurement:IMMed:SOUrce", channel, "measure_source")
-    field(
-        "MEASurement:IMMed:TYPe",
-        choice("FREQuency", "PERIod", "MEAN", "RMS", "MAXImum", "MINImum", "PK2PK"),
-        "measure_type",
+    pair(
+        "MEASurement:STATistics:STATE",
+        ParameterSpec(ParameterType.BOOLEAN),
+        lambda inv: int(scope.stats_enabled),
+        lambda inv, v: setattr(scope, "stats_enabled", v),
+    )
+    query("MEASurement:STATistics", lambda inv: scope.statistics())
+    registry.register(
+        CommandSpec(path("MEASurement:STATistics:RESet"), lambda inv: scope.stats.clear() or "")
     )
     query(
         "MEASurement:IMMed:VALue",
@@ -254,16 +262,21 @@ def register_scope_commands(registry, scope, family):
             "MINImum",
             "PK2PK",
             "AMPLitude",
+            "RISe",
+            "FALL",
+            "DUTY",
+            "PWIDth",
+            "NWIDth",
+            "OVERshoot",
         )
     }
+    field("MEASurement:IMMed:TYPe", choice(*measurements), "measure_type")
     if family == "B":
         sources += tuple(name.replace("CH", "CHAN") for name in scope.inputs)
         sources += tuple(name.replace("CH", "CHANNEL") for name in scope.inputs)
-        field("ACQuire:MODE", choice("SAMPle", "PEAKdetect", "HIRes", "AVERage"), "mode")
         field("HORizontal:MAIn:POSition", number(-100, 100, "S"), "origin")
         field("TIMebase:POSition", number(-100, 100, "S"), "origin")
         field("TIMebase:SCALe", number(1e-12, 1000, "S"), "seconds")
-        field("ACQuire:POINts", integer(2, 100000), "length")
         field("CHANnel:SCALe", number(1e-6, 1000, "V"), "scale", input_for)
         field("CHANnel:COUPling", choice("AC", "DC", "GND"), "coupling", input_for)
         pair(

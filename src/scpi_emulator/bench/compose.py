@@ -81,7 +81,26 @@ class BenchComposer:
             raise BenchCompositionError(
                 f"bench {definition.name!r} could not compose instrument {item.id!r}: {error}"
             ) from error
-        return ComposedBench(definition, tuple(created))
+        bench = ComposedBench(definition, tuple(created))
+        for target in created:
+            if target.definition.driver.casefold() != "virtual-scope":
+                continue
+            scope = target.instrument.scope
+            for channel in scope.inputs:
+                source = target.definition.configuration.get(channel.lower() + "_source")
+                if source is None:
+                    continue
+                if not isinstance(source, str) or not source.strip():
+                    raise BenchCompositionError(
+                        f"{target.definition.id} {channel} requires a generator ID"
+                    )
+                generator = getattr(bench.instrument(source).instrument, "generator", None)
+                if generator is None:
+                    raise BenchCompositionError(
+                        f"{source!r} is not a signal generator for {target.definition.id} {channel}"
+                    )
+                scope.links[channel] = generator
+        return bench
 
     def _plan(self, item: BenchInstrument) -> tuple[BenchInstrument, str]:
         try:

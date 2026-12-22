@@ -76,6 +76,7 @@ def test_builtin_catalog_advertises_vna_models_without_ui_dependency() -> None:
 
     assert [descriptor.id for descriptor in catalog.descriptors] == [
         "virtual-dmm",
+        "virtual-generator",
         "virtual-ps",
         "virtual-scope",
         "virtual-vna",

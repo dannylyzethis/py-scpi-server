@@ -63,9 +63,66 @@ Format is 0 for BYTE, 1 for WORD and 4 for ASCII. Type is 0 and count is 1.
 Calculate volts as `(code - yReference) * yIncrement + yOrigin` and seconds
 as `(index - xReference) * xIncrement + xOrigin` with a zero-based index.
 `TIM:POS` sets the origin in seconds. `MEAS:AMPL?` returns half the peak-to-peak
-span. `ACQ:MODE` and input impedance (`CHAN1:IMP 50` or `CHAN1:IMP 1E6`)
-are stored settings only. No averaging, impedance loading, or peak detection
-is applied. Only physical channel names are available as waveform sources.
+span. Input impedance (`CHAN1:IMP 50` or `CHAN1:IMP 1E6`) is stored without
+simulating loading. Only physical channel names are available as waveform sources.
+
+## Connect a signal generator
+
+Run [the connected bench](../examples/connected-scope.json) instead of the
+standalone Type B example. They use the same scope port.
+
+```powershell
+scpi-emulator --bench examples/connected-scope.json --start --web
+```
+
+The scope configuration `"ch1_source": "gen"` connects CH1 to instrument
+`gen`, a `virtual-generator` with model `generator-1-output`. Use `ch2_source`
+through `ch4_source` for other available channels. Each name must refer to a
+generator on this bench. A loaded CH1 scenario takes precedence over that link.
+Unlinked inputs without a scenario use the default sine.
+
+On the **generator** at `TCPIP::127.0.0.1::15559::SOCKET`, send
+
+```text
+*RST
+FUNC SQU
+FREQ 1000
+VOLT 4
+VOLT:OFFS 0
+FUNC:SQU:DCYC 25
+OUTP ON
+*OPC?
+```
+
+After reading `1`, use the **scope** at `TCPIP::127.0.0.1::15558::SOCKET`.
+
+```text
+*RST
+ACQ:POIN 4000
+SING
+*OPC?
+MEAS:FREQ? CHAN1
+MEAS:VPP? CHAN1
+MEAS:DUTY? CHAN1
+MEAS:PWID? CHAN1
+```
+
+Expect about 1000 Hz, 4 V peak-to-peak, 25% duty and 0.00025 seconds.
+Change the generator and capture again to see the new signal. A frozen record
+stays unchanged until the next completed capture.
+
+The output starts off. `FUNC` accepts SIN, SQU, PULS, RAMP, TRI and DC.
+`VOLT` sets peak-to-peak volts, `VOLT:OFFS` sets the DC level and `PHAS`
+sets degrees. For sinusoidal modulation use `AM:INT:FREQ 100`, `AM:DEPT 50`
+and `AM:STAT ON` for 50% AM, or `FM:INT:FREQ 100`, `FM:DEV 20` and
+`FM:STAT ON` for 20 Hz deviation.
+
+For a triggered burst, enable output, then send `BURS:NCYC 3`, `BURS:STAT ON`,
+`TRIG:SOUR BUS` and `INIT` to the generator. It holds the offset until
+`*TRG`. Send `*TRG` before `*OPC?` and then capture on the scope.
+Each capture replays those three cycles starting at time zero until rearmed.
+The generator samples a deterministic time grid without wall-clock drift,
+cable loss or filtering. Choose sufficient record depth to avoid aliasing.
 
 ## Type A quick start
 
@@ -174,6 +231,37 @@ curve together to prevent a new capture between queries.
 Before the first RUN, each curve or measurement reads the live input and
 advances a read-driven stream. While waiting for the first capture, waveform
 queries report error -230.
+
+## Acquisition modes and statistics
+
+Both scope types accept `ACQ:POIN` from 2 to 100000. The record spans ten
+divisions. A shorter scenario limits the available points. Configure the mode
+before RUN or SING.
+
+| Command | Result |
+| --- | --- |
+| `ACQ:MODE SAMPLE` | Select evenly spaced samples up to the requested depth |
+| `ACQ:MODE HIRES` | Average samples within each time bin |
+| `ACQ:MODE PEAKDETECT` | Keep the minimum and maximum of each bin in time order, rounding odd depths down to an even count |
+| `ACQ:MODE AVERAGE` | Average corresponding samples across `ACQ:NUMAV 4` triggers by default, adjustable from 1 to 1024 |
+
+HIRES and PEAKDETECT sample generated inputs at four times the requested
+depth. Scenario processing uses only the supplied points. Averaging requires
+matching time axes. Each bus-triggered average needs one `*TRG` per input
+record. Wait for completion after the last trigger. Read-driven streams advance
+per trigger, operation-driven streams once per finished average.
+
+Use `MEAS:RISE?` and `MEAS:FALL?` for interpolated 10–90% transition times,
+`MEAS:PWID?` and `MEAS:NWID?` for positive and negative widths in seconds,
+`MEAS:DUTY?` for percent high and `MEAS:OVER?` for positive overshoot percent.
+These pulse estimates use median low and high levels on either side of midrange.
+Missing transitions report -230.
+
+Set `MEAS:IMM:SOUR CH1`, `MEAS:IMM:TYP PK2PK` and `MEAS:STAT:STATE ON`.
+Each completed capture adds one valid observation to the selected channel and
+measurement. `MEAS:STAT?` returns count, minimum, maximum, mean and population
+standard deviation. Repeated queries do not add observations. Use
+`MEAS:STAT:RES` to clear all accumulated statistics.
 
 ## Experimental limits
 
