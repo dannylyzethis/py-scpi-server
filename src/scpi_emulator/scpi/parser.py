@@ -81,7 +81,9 @@ class ProgramMessage:
     commands: tuple[Command, ...]
 
 
-_HEADER_SEGMENT = re.compile(r"^(?P<mnemonic>[A-Za-z]+)(?P<suffix>[0-9]*)$")
+_HEADER_SEGMENT = re.compile(
+    r"^(?P<mnemonic>[A-Za-z]+(?:(?:_|[0-9]+)[A-Za-z]+)*)(?P<suffix>[0-9]*)$"
+)
 _COMMON_HEADER = re.compile(r"^(?P<mnemonic>\*[A-Za-z]+)(?P<query>\?)?$")
 _NUMERIC = re.compile(
     r"^(?P<number>[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?)|(?:\.[0-9]+))"
@@ -98,7 +100,7 @@ def mnemonic_matches(candidate: str, specification: str) -> bool:
         return False
     mandatory_length = 0
     for character in specification:
-        if not character.isupper():
+        if not character.isupper() and character != "_" and not character.isdigit():
             break
         mandatory_length += 1
     if mandatory_length == 0:

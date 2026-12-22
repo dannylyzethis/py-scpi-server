@@ -118,6 +118,123 @@
       "command_coverage": []
     },
     {
+      "id": "virtual-scope",
+      "display_name": "Virtual Oscilloscope",
+      "version": "4.2.0",
+      "maturity": "experimental",
+      "transports": [
+        {
+          "name": "raw-socket",
+          "resource_template": "TCPIP::{host}::{port}::SOCKET",
+          "support": "implemented"
+        },
+        {
+          "name": "vxi-11",
+          "resource_template": "TCPIP::{host}::inst0::INSTR",
+          "support": "implemented"
+        },
+        {
+          "name": "hislip",
+          "resource_template": "TCPIP::{host}::hislip0,{port}::INSTR",
+          "support": "implemented"
+        }
+      ],
+      "scenario_inputs": [
+        {
+          "kind": "trace",
+          "support": "implemented",
+          "description": "Real voltage vectors named CH1 through CH4, one per available input."
+        }
+      ],
+      "models": [
+        {
+          "model": "scope-a-2-channel",
+          "display_name": "Virtual Oscilloscope Type A 2 Channel",
+          "instrument_class": "Oscilloscope",
+          "firmware_snapshots": [
+            "E.1.0"
+          ],
+          "available_hardware_features": [],
+          "available_applications": [],
+          "configuration_fields": [
+            {
+              "name": "bandwidth_hz",
+              "value_type": "integer",
+              "description": "Reported analog bandwidth in Hz. No analog filtering is simulated.",
+              "default": 100000000,
+              "choices": [],
+              "minimum": 1,
+              "maximum": null
+            }
+          ]
+        },
+        {
+          "model": "scope-a-4-channel",
+          "display_name": "Virtual Oscilloscope Type A 4 Channel",
+          "instrument_class": "Oscilloscope",
+          "firmware_snapshots": [
+            "E.1.0"
+          ],
+          "available_hardware_features": [],
+          "available_applications": [],
+          "configuration_fields": [
+            {
+              "name": "bandwidth_hz",
+              "value_type": "integer",
+              "description": "Reported analog bandwidth in Hz. No analog filtering is simulated.",
+              "default": 100000000,
+              "choices": [],
+              "minimum": 1,
+              "maximum": null
+            }
+          ]
+        },
+        {
+          "model": "scope-b-2-channel",
+          "display_name": "Virtual Oscilloscope Type B 2 Channel",
+          "instrument_class": "Oscilloscope",
+          "firmware_snapshots": [
+            "E.1.0"
+          ],
+          "available_hardware_features": [],
+          "available_applications": [],
+          "configuration_fields": [
+            {
+              "name": "bandwidth_hz",
+              "value_type": "integer",
+              "description": "Reported analog bandwidth in Hz. No analog filtering is simulated.",
+              "default": 100000000,
+              "choices": [],
+              "minimum": 1,
+              "maximum": null
+            }
+          ]
+        },
+        {
+          "model": "scope-b-4-channel",
+          "display_name": "Virtual Oscilloscope Type B 4 Channel",
+          "instrument_class": "Oscilloscope",
+          "firmware_snapshots": [
+            "E.1.0"
+          ],
+          "available_hardware_features": [],
+          "available_applications": [],
+          "configuration_fields": [
+            {
+              "name": "bandwidth_hz",
+              "value_type": "integer",
+              "description": "Reported analog bandwidth in Hz. No analog filtering is simulated.",
+              "default": 100000000,
+              "choices": [],
+              "minimum": 1,
+              "maximum": null
+            }
+          ]
+        }
+      ],
+      "command_coverage": []
+    },
+    {
       "id": "virtual-vna",
       "display_name": "Virtual Vector Network Analyzer",
       "version": "4.2.0",

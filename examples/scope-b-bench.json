@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "name": "scope-type-b",
+  "instruments": [
+    {
+      "id": "scope2",
+      "driver": "virtual-scope",
+      "model": "scope-b-4-channel",
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15558}
+    }
+  ]
+}

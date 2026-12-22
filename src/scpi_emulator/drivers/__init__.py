@@ -22,6 +22,7 @@ from .catalog import (
 from .csv_driver import CSV_DRIVER_ID, CSVDriver
 from .dmm import DMM_DRIVER_ID, DMMDriver
 from .power_supply import POWER_SUPPLY_DRIVER_ID, PowerSupplyDriver
+from .scope import SCOPE_DRIVER_ID, ScopeDriver
 from .vna import VNA_DRIVER_ID, VNADriver
 
 
@@ -29,7 +30,7 @@ def build_driver_catalog(
     *, discover_plugins: bool = True, csv_directory: str | Path | None = None
 ) -> DriverCatalog:
     """Create a fresh catalog containing built-ins and optional entry-point drivers."""
-    catalog = DriverCatalog((DMMDriver(), VNADriver(), PowerSupplyDriver()))
+    catalog = DriverCatalog((DMMDriver(), VNADriver(), PowerSupplyDriver(), ScopeDriver()))
     if csv_directory is not None:
         catalog.register(CSVDriver(csv_directory))
     if discover_plugins:
@@ -43,6 +44,8 @@ __all__ = [
     "DMM_DRIVER_ID",
     "VNA_DRIVER_ID",
     "POWER_SUPPLY_DRIVER_ID",
+    "SCOPE_DRIVER_ID",
+    "ScopeDriver",
     "CatalogError",
     "CommandCoverage",
     "ConfigurationFieldDescriptor",

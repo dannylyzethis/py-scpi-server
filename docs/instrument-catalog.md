@@ -4,6 +4,10 @@ This is the complete inventory of repository-owned instrument profiles. Version 
 generic project-owned selectors and requires bench schema version 2. External JSON and CSV files may
 provide their own reported identity without changing the selected behavior profile.
 
+See [Virtual Oscilloscope Types A and B](oscilloscope.md) for the experimental built-in
+driver, waveform transfers and a runnable scenario. Use a build containing this
+driver. The published 4.2.0 ZIP only includes the CSV scope examples.
+
 <!-- BEGIN GENERATED BUILT-IN CATALOG -->
 
 ## Built-in runtime catalog
@@ -11,7 +15,7 @@ provide their own reported identity without changing the selected behavior profi
 This section is generated from the runtime driver descriptors. Do not edit it by hand; run
 `python tools/generate_catalog.py --write` after changing a descriptor.
 
-The built-in catalog contains 7 models across 3 drivers.
+The built-in catalog contains 11 models across 4 drivers.
 
 | Driver | Model | Class | Default reported model | Firmware | Maturity |
 |---|---|---|---|---|---|
@@ -20,6 +24,10 @@ The built-in catalog contains 7 models across 3 drivers.
 | `virtual-ps` | `ps-2-output` | PSU | `Virtual PS 2 Output` | `E.1.0` | `alpha` |
 | `virtual-ps` | `ps-3-output` | PSU | `Virtual PS 3 Output` | `E.1.0` | `alpha` |
 | `virtual-ps` | `ps-4-output` | PSU | `Virtual PS 4 Output` | `E.1.0` | `alpha` |
+| `virtual-scope` | `scope-a-2-channel` | Oscilloscope | `Virtual Oscilloscope Type A 2 Channel` | `E.1.0` | `experimental` |
+| `virtual-scope` | `scope-a-4-channel` | Oscilloscope | `Virtual Oscilloscope Type A 4 Channel` | `E.1.0` | `experimental` |
+| `virtual-scope` | `scope-b-2-channel` | Oscilloscope | `Virtual Oscilloscope Type B 2 Channel` | `E.1.0` | `experimental` |
+| `virtual-scope` | `scope-b-4-channel` | Oscilloscope | `Virtual Oscilloscope Type B 4 Channel` | `E.1.0` | `experimental` |
 | `virtual-vna` | `vna-2-port` | VNA | `Virtual VNA 2 Port` | `E.1.0` | `alpha` |
 | `virtual-vna` | `vna-4-port` | VNA | `Virtual VNA 4 Port` | `E.1.0` | `alpha` |
 
@@ -101,6 +109,72 @@ Applications: none.
 
 Configuration fields: none.
 
+
+### `virtual-scope` — Virtual Oscilloscope
+
+Driver version: `4.2.0`.
+
+Transports:
+
+| Name | Support | Resource template |
+|---|---|---|
+| `raw-socket` | `implemented` | `TCPIP::{host}::{port}::SOCKET` |
+| `vxi-11` | `implemented` | `TCPIP::{host}::inst0::INSTR` |
+| `hislip` | `implemented` | `TCPIP::{host}::hislip0,{port}::INSTR` |
+
+Scenario inputs:
+
+| Kind | Support | Meaning |
+|---|---|---|
+| `trace` | `implemented` | Real voltage vectors named CH1 through CH4, one per available input. |
+
+#### `scope-a-2-channel` options
+
+Hardware features: none.
+
+Applications: none.
+
+Configuration fields:
+
+| Field | Type | Default | Choices/range | Meaning |
+|---|---|---|---|---|
+| `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+
+#### `scope-a-4-channel` options
+
+Hardware features: none.
+
+Applications: none.
+
+Configuration fields:
+
+| Field | Type | Default | Choices/range | Meaning |
+|---|---|---|---|---|
+| `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+
+#### `scope-b-2-channel` options
+
+Hardware features: none.
+
+Applications: none.
+
+Configuration fields:
+
+| Field | Type | Default | Choices/range | Meaning |
+|---|---|---|---|---|
+| `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
+
+#### `scope-b-4-channel` options
+
+Hardware features: none.
+
+Applications: none.
+
+Configuration fields:
+
+| Field | Type | Default | Choices/range | Meaning |
+|---|---|---|---|---|
+| `bandwidth_hz` | `integer` | `100000000` | minimum `1` | Reported analog bandwidth in Hz. No analog filtering is simulated. |
 
 ### `virtual-vna` — Virtual Vector Network Analyzer
 

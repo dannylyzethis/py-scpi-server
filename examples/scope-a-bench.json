@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "name": "scope-type-a",
+  "instruments": [
+    {
+      "id": "scope1",
+      "driver": "virtual-scope",
+      "model": "scope-a-4-channel",
+      "configuration": {"bandwidth_hz": 200000000},
+      "resource": {"transport": "raw-socket", "host": "127.0.0.1", "port": 15557}
+    }
+  ]
+}

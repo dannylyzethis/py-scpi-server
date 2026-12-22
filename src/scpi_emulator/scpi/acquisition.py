@@ -137,6 +137,7 @@ class AcquisitionController:
         self.trigger_preference_ai_global = False
         self._lock = RLock()
         self._trigger_listeners = []
+        self.internal_trigger_ready = None
         self._completion_listeners = []
         operations.add_abort_listener(self._on_global_abort)
 
@@ -203,11 +204,24 @@ class AcquisitionController:
             channel.state = AcquisitionState.ARMED
             self._update_operation_condition()
             if channel.trigger_source is TriggerSource.INTERNAL:
-                self._accept_trigger_locked(channel)
+                self._try_internal_trigger(number)
             else:
                 channel.state = AcquisitionState.WAITING
                 self._update_operation_condition()
             return channel.operation
+
+    def _try_internal_trigger(self, number: int) -> None:
+        # Called under the controller lock, including scheduled retries.
+        channel = self.channel(number)
+        if channel.trigger_received or channel.trigger_source is not TriggerSource.INTERNAL:
+            return
+        if self.internal_trigger_ready is None or self.internal_trigger_ready(number):
+            self._accept_trigger_locked(channel)
+            return
+        channel.state = AcquisitionState.WAITING
+        self._update_operation_condition()
+        if self.auto_progress:
+            self._schedule_locked(channel, 0.05, self._try_internal_trigger)
 
     def set_trigger_source(self, source: TriggerSource | str, number: int | None = None) -> None:
         source = source if isinstance(source, TriggerSource) else TriggerSource(source.upper())
@@ -369,16 +383,19 @@ class AcquisitionController:
                 channel.trigger_received = False
                 self._update_operation_condition()
                 if channel.trigger_source is TriggerSource.INTERNAL:
-                    self._accept_trigger_locked(channel)
+                    self._try_internal_trigger(number)
                 return
 
             channel.state = AcquisitionState.COMPLETE
             operation = channel.operation
             self._update_operation_condition()
-            if operation is not None and operation.state is OperationState.PENDING:
-                operation.complete()
-            for listener in tuple(self._completion_listeners):
-                listener(number)
+            # Publish the completed data before releasing *OPC? waiters.
+            try:
+                for listener in tuple(self._completion_listeners):
+                    listener(number)
+            finally:
+                if operation is not None and operation.state is OperationState.PENDING:
+                    operation.complete()
             if channel.sweep_mode is SweepMode.CONTINUOUS and self.auto_progress:
                 generation = channel.generation
                 self._schedule_locked(
@@ -426,7 +443,7 @@ class AcquisitionController:
     def _on_global_abort(self) -> None:
         with self._lock:
             for channel in self._channels.values():
-                if channel.active:
+                if channel.active or channel.scheduled:
                     channel.generation += 1
                     for scheduled in channel.scheduled:
                         scheduled.cancel()
@@ -439,7 +456,7 @@ class AcquisitionController:
             channel = self.channel(number)
             if channel.generation != generation or channel.sweep_mode is not SweepMode.CONTINUOUS:
                 return
-        self.initiate(number)
+            self.initiate(number)
 
     def _schedule_locked(self, channel: AcquisitionChannel, delay: float, callback) -> None:
         generation = channel.generation
@@ -447,11 +464,14 @@ class AcquisitionController:
         def guarded() -> None:
             with self._lock:
                 current = self.channel(channel.number)
+                if scheduled in channel.scheduled:
+                    channel.scheduled.remove(scheduled)
                 if current.generation != generation or current.state is AcquisitionState.ABORTED:
                     return
-            callback(channel.number)
+                callback(channel.number)
 
-        channel.scheduled.append(self.scheduler.schedule(delay, guarded))
+        scheduled = self.scheduler.schedule(delay, guarded)
+        channel.scheduled.append(scheduled)
 
     def _update_operation_condition(self) -> None:
         condition = 0

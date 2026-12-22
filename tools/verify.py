@@ -70,6 +70,8 @@ def _verify_wheel(wheel: Path, environment: Path) -> None:
     for bench in (
         "examples/virtual-bench.json",
         "examples/recovery-bench.json",
+        "examples/scope-a-bench.json",
+        "examples/scope-b-bench.json",
         "examples/generic-vna-bench.json",
         "examples/csv/mixed/mixed-bench.json",
     ):

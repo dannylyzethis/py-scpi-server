@@ -78,7 +78,10 @@ class HeaderNode:
         if self.mnemonic.startswith("*"):
             valid = self.mnemonic[1:].isalpha()
         else:
-            valid = self.mnemonic.isalpha()
+            valid = all(
+                part and part[0].isalpha() and part[-1].isalpha() and part.isalnum()
+                for part in self.mnemonic.split("_")
+            )
         if not valid:
             raise ValueError(f"invalid command mnemonic specification: {self.mnemonic!r}")
 
@@ -245,6 +248,10 @@ def _coerce_parameter(parameter: Parameter, specification: ParameterSpec) -> Any
             raise _type_error(specification, "character data")
         return parameter.value
     if kind is ParameterType.ENUM:
+        if parameter.kind is ParameterKind.NUMERIC:
+            literal = parameter.raw.decode("ascii")
+            if literal in specification.choices:
+                return literal
         if parameter.kind is not ParameterKind.CHARACTER:
             raise _type_error(specification, "character data")
         value = str(parameter.value)

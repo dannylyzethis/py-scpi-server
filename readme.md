@@ -24,6 +24,11 @@ Dashboard state visibility and scenario/fault controls are documented in
 
 ## Current capabilities
 
+- Experimental [Virtual Oscilloscopes](docs/oscilloscope.md) with two or four inputs,
+  triggered acquisitions, measurements and ASCII or binary waveform transfers.
+  Start with [Type A](examples/scope-a-bench.json) for `CURVE?` or
+  [Type B](examples/scope-b-bench.json) for `WAV:DATA?`.
+
 - Multiple simultaneous raw-TCP instrument endpoints.
 - Strict CSV and optional XLSX instrument definitions.
 - Static command responses and inferred stateful SET/query pairs.

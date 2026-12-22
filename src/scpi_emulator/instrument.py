@@ -134,6 +134,9 @@ class SCPIInstrument:
         vna_capabilities=None,
         state_directory=None,
         serial_number=None,
+        scope_channels=None,
+        scope_bandwidth=None,
+        scope_family="A",
     ):
         self.name = name
         self.id = instrument_id
@@ -145,7 +148,8 @@ class SCPIInstrument:
         self.data_format = DataFormat()
         self.output_queue = OutputQueue(self.status)
         self.scenario_control = ScenarioController(self)
-        model = detect_vna_model(str(name), str(instrument_id))
+        model = None if scope_channels else detect_vna_model(str(name), str(instrument_id))
+        self.scope = None
         self.vna_capabilities = vna_capabilities
         self.vna_measurements = None
         self.vna_sweeps = None
@@ -263,6 +267,12 @@ class SCPIInstrument:
             register_state_file_commands(self.core_registry, self.vna_state_files)
             self.acquisition.add_trigger_listener(self.vna_data.notify_trigger)
             self.acquisition.add_completion_listener(self.vna_data.notify_complete)
+        elif scope_channels:
+            from .scpi.scope import Scope
+            from .scpi.scope_commands import register_scope_commands
+
+            self.scope = Scope(self.acquisition, scope_channels, scope_bandwidth)
+            register_scope_commands(self.core_registry, self.scope, scope_family)
         elif _is_dmm(name, instrument_id):
             self.scalar_data = ScalarScenarioSystem(self.operation_manager)
             register_scalar_commands(self.core_registry, self.scalar_data)
@@ -328,6 +338,7 @@ class SCPIInstrument:
             self.vna_nport,
             self.scalar_data,
             self.power_supply,
+            self.scope,
         ):
             if component is not None:
                 component.reset()
@@ -351,6 +362,8 @@ class SCPIInstrument:
         if self.scalar_data is not None:
             self.scalar_data.attach(player)
         self.csv_compatibility.attach(player)
+        if self.scope is not None:
+            self.scope.attach(player)
         self.scenario_control.attach(player)
         return player
 
@@ -382,6 +395,7 @@ class SCPIInstrument:
             "status": self.status.inspect(),
             "operations": self.operation_manager.inspect(),
             "acquisition": self.acquisition.inspect(),
+            "scope": self.scope.inspect() if self.scope else None,
             "scenario": self.scenario_control.inspect(),
             "measurements": (
                 self.vna_measurements.inspect() if self.vna_measurements is not None else None
